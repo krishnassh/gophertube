@@ -144,7 +144,7 @@ func (a *app) videoActions(v types.Video) error {
 	}
 	switch action {
 	case "Download":
-		q, err := pick("Quality", []string{"1080p", "720p", "480p", "360p", "Audio"}, a.quality())
+		q, err := a.pickQuality("Quality")
 		if err != nil {
 			return err
 		}
