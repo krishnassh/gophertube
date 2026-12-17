@@ -82,7 +82,7 @@ GopherTube is a tui based youtube client. It scrapes and parses the youtube webs
 
 - [Go 1.26+](https://go.dev/dl/) (only to build from source)
 - [fzf](https://github.com/junegunn/fzf) (menus and result lists)
-- [chafa](https://hpjansson.org/chafa/) (thumbnail previews)
+- [chafa](https://hpjansson.org/chafa/) (thumbnail previews, with `awk` for Kitty image spacing)
 - [mpv](https://mpv.io/) (media player)
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp) (YouTube downloader)
 - [ffmpeg](https://ffmpeg.org/) (optional, merges video and audio when downloading)

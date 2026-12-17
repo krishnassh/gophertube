@@ -2,16 +2,31 @@ package cli
 
 import "strings"
 
+// fzf passes Kitty graphics through without advancing its text cursor. With
+// --polite=on, Chafa emits the image on its own line without cursor controls.
+// Reserve the actual row count (r) from a direct Kitty image, which can be
+// smaller than the requested height. Text thumbnails already occupy rows.
+const thumbnailScript = `if [ "$h" -gt 0 ] && [ -f "$thumb" ] && [ -s "$thumb" ]; then
+  chafa --polite=on --align=left,top --size="${FZF_PREVIEW_COLUMNS}x${h}" "$thumb" 2>/dev/null |
+    if command -v awk >/dev/null 2>&1; then
+      LC_ALL=C awk '
+        { print }
+        NR == 1 && /^\033_Ga=T,/ && match($0, /,r=[0-9]+/) {
+          rows = substr($0, RSTART + 3, RLENGTH - 3) + 0
+          for (i = 0; i < rows; i++) print ""
+        }'
+    else
+      cat
+    fi
+fi
+echo`
+
 // searchPreviewScript renders the thumbnail with chafa, then the metadata below.
 // Fields (tab-delimited rows): 1 idx, 2 title, 3 thumb, 4 duration,
 // 5 author, 6 views, 7 published. fzf shell-quotes every placeholder.
 const searchPreviewScript = `thumb="$1"
-w=$FZF_PREVIEW_COLUMNS
 h=$((FZF_PREVIEW_LINES - 5))
-if [ -s "$thumb" ] && [ -f "$thumb" ]; then
-  chafa --align=left,top --size=${w}x${h} "$thumb" 2>/dev/null
-fi
-echo
+` + thumbnailScript + `
 printf '%s\n' "$2"
 printf '%s\n' "$3"
 printf '%s · %s · %s\n' "$4" "$5" "$6"`
@@ -25,12 +40,8 @@ func searchPreviewCmd() string {
 // being spliced into the command, so odd characters in paths are harmless.
 const downloadsPreviewScript = `file="$1"
 thumb="$GOPHERTUBE_DIR/${file%.*}.jpg"
-w=$FZF_PREVIEW_COLUMNS
 h=$((FZF_PREVIEW_LINES - 3))
-if [ -f "$thumb" ]; then
-  chafa --align=left,top --size=${w}x${h} "$thumb" 2>/dev/null
-fi
-echo
+` + thumbnailScript + `
 printf '%s\n' "$file"`
 
 func downloadsPreviewCmd() string {
