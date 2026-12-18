@@ -14,3 +14,14 @@ theme = "Slate"
 # Start mpv in fullscreen for video playback (default: true).
 # Set to false to play in a windowed mpv (e.g. when using a tiling window manager).
 fullscreen = true
+
+# Optional: browse your own account (Home, Subscriptions, Watch Later, Liked
+# Videos, History). Point this at a Netscape cookies.txt exported from a
+# signed-in browser session; see the README. Keep the file private (chmod 600).
+# cookies_file = "~/.config/gophertube/cookies.txt"
+# Or take the session straight from a browser you are signed in with; it is
+# refreshed automatically when it expires. Replaces cookies_file.
+# cookies_from_browser = "firefox"
+# Record what you play in your YouTube watch history, including how far you
+# got, so it can be resumed anywhere (needs cookies).
+# mark_watched = false

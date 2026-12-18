@@ -11,4 +11,5 @@ type Video struct {
 	ThumbnailPath string // local path for preview
 	Description   string
 	Published     string // relative published/upload date
+	StartSeconds  int    // where the signed-in account left off, 0 if unknown
 }
