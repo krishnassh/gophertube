@@ -9,19 +9,34 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/urfave/cli/v3"
 )
 
+// maxFilenameBytes caps the sanitized title so that yt-dlp's extra suffixes
+// (".info.json", ".webp", ...) stay under the common 255-byte filename limit.
+const maxFilenameBytes = 200
+
 // sanitizeFilename converts a video title into a filesystem-safe filename.
+// Unicode letters are kept; whitespace, control characters, characters invalid
+// on common filesystems, and '%' (which starts a yt-dlp output template field)
+// are replaced with '_'.
 func sanitizeFilename(s string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsSpace(r) ||
-			unicode.IsControl(r) || strings.ContainsRune(`/\:*?"<>|`, r) {	// for safe filename cross-platform
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) || unicode.IsControl(r) || strings.ContainsRune(`/\:*?"<>|%`, r) {
 			return '_'
 		}
 		return r
 	}, s)
+	if len(s) > maxFilenameBytes {
+		cut := maxFilenameBytes
+		for cut > 0 && !utf8.RuneStart(s[cut]) {
+			cut--
+		}
+		s = s[:cut]
+	}
+	return strings.TrimRight(s, ". ")
 }
 
 // qualityToFormat maps a human-readable quality to yt-dlp/mpv format selectors.
