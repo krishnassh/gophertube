@@ -2,11 +2,13 @@ package cli
 
 import (
 	"bytes"
+	_ "embed"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -14,6 +16,16 @@ import (
 
 	"github.com/krishnassh/gophertube/internal/types"
 )
+
+// qualityHeights are the video qualities offered in pickers and cycled
+// through by the in-player quality switcher.
+var qualityHeights = []string{"1080p", "720p", "480p", "360p"}
+
+// qualityScript is an mpv Lua script that switches the stream quality
+// mid-playback (Alt+q / Alt+Q) without restarting mpv.
+//
+//go:embed quality.lua
+var qualityScript []byte
 
 // qualityFormat maps a quality such as "720p" (or "Audio") to a yt-dlp/mpv
 // format selector.
@@ -124,6 +136,37 @@ func tail(s string, n int) string {
 	return "\n  " + strings.Join(keep, "\n  ")
 }
 
+// writeQualityScript writes qualityScript as gophertube.lua in a new temp
+// dir (the file name sets the script name used by script-binding) and returns
+// its path and a func that removes it.
+func writeQualityScript() (string, func(), error) {
+	dir, err := os.MkdirTemp("", "gophertube-")
+	if err != nil {
+		return "", nil, err
+	}
+	p := filepath.Join(dir, "gophertube.lua")
+	if err := os.WriteFile(p, qualityScript, 0o600); err != nil {
+		os.RemoveAll(dir)
+		return "", nil, err
+	}
+	return p, func() { os.RemoveAll(dir) }, nil
+}
+
+// qualityScriptArgs returns the mpv args that load the quality switcher,
+// starting from quality q.
+func qualityScriptArgs(script, q string) []string {
+	heights := slices.Clone(qualityHeights)
+	if IsValidQualityFmt(q) == nil && !slices.Contains(heights, q) {
+		heights = append(heights, q)
+	}
+	return []string{
+		"--script=" + script,
+		// "/" because script-opts values can't contain commas.
+		"--script-opts-append=gophertube-heights=" + strings.Join(heights, "/"),
+		"--script-opts-append=gophertube-current=" + q,
+	}
+}
+
 func (a *app) watch(v types.Video) error {
 	var args []string
 	if a.fullscreen() {
@@ -132,6 +175,10 @@ func (a *app) watch(v types.Video) error {
 	format := qualityFormat(a.quality())
 	if format == "bestaudio" {
 		args = append(args, "--no-video")
+	} else if script, cleanup, err := writeQualityScript(); err == nil {
+		// If the script can't be written, play anyway without the switcher.
+		defer cleanup()
+		args = append(args, qualityScriptArgs(script, a.quality())...)
 	}
 	args = append(args, "--ytdl-format="+format)
 	return playMpv(nowPlayingFor("Playing", v), append(args, v.URL)...)

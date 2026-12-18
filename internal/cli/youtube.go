@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -144,7 +145,7 @@ func (a *app) videoActions(v types.Video) error {
 	}
 	switch action {
 	case "Download":
-		q, err := pick("Quality", []string{"1080p", "720p", "480p", "360p", "Audio"}, a.quality())
+		q, err := pick("Quality", slices.Concat(qualityHeights, []string{"Audio"}), a.quality())
 		if err != nil {
 			return err
 		}

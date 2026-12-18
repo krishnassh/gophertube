@@ -126,6 +126,7 @@ nix run github:KrishnaSSH/GopherTube
 - Select between Search Youtube, Search Downloads, Settings, Quit. and press enter.
 - Use up down keys or j/k to move, Enter to play, Tab to load more, Esc to go back and ctrl-c to close
 - search something and mpv opens to play selected video.
+- While a video plays, press `Alt+q` to drop to a lower quality or `Alt+Q` to go higher, without restarting playback. Rebind them in mpv's `input.conf` with `script-binding gophertube/quality-down` and `script-binding gophertube/quality-up`.
 
 
 ---
