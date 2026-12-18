@@ -1,14 +1,9 @@
-### Project Status
-
-this will be rewritten from scratch due to technical debt
-refer to [v3](https://github.com/KrishnaSSH/gophertube/tree/v3)
-
 <div align="left">
-  <img src=".assets/logo.png" alt="GopherTube Logo" width="200" />
+  <img src="assets/logo.png" alt="GopherTube Logo" width="200" />
 </div>
 
 # GopherTube
-[![Go](https://img.shields.io/badge/Go-1.25+-00ADD8?logo=go&logoColor=white)](https://golang.org/dl/)
+[![Go](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)](https://golang.org/dl/)
 [![License](https://img.shields.io/badge/License-GPLv3-blue)](https://www.gnu.org/licenses/gpl-3.0)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS-lightgrey)](https://github.com/KrishnaSSH/GopherTube)
 
@@ -40,27 +35,27 @@ A simple terminal YouTube client for searching and watching videos using [yt-dlp
   - [Keyboard Shortcuts](#keyboard-shortcuts)
 - [Configuration](#configuration)
   - [Configuration Options](#configuration-options)
-- [Roadmap](#roadmap)
 - [Star History](#star-history)
 - [Contributing](#contributing)
 
 ## Overview
 
-GopherTube is a tui based youtube client. It scrapes and parses the youtube website to get the metadate and uses [mpv](https://mpv.io/) to play videos. The ui is built with bubbletea, and is keyboard driven.
+GopherTube is a tui based youtube client. It scrapes and parses the youtube website to get the metadate and uses [mpv](https://mpv.io/) to play videos. The ui is built on [fzf](https://github.com/junegunn/fzf), with thumbnail previews drawn by [chafa](https://hpjansson.org/chafa/), and is keyboard driven.
+
+<p align="left">
+  <img src="assets/demo.gif" alt="GopherTube demo" style="width:100%;max-width:900px;min-width:300px;" />
+</p>
 
 **Screenshots**
 
 <p align="left">
-  <img src=".assets/demo1.png" alt="Additional Demo 2" style="width:100%;max-width:900px;min-width:300px;" />
+  <img src="assets/demo1.png" alt="Main menu" style="width:100%;max-width:900px;min-width:300px;" />
   <br><em>main menu</em>
-  <img src=".assets/demo2.png" alt="Additional Demo 2" style="width:100%;max-width:900px;min-width:300px;" />
+  <img src="assets/demo2.png" alt="Searching for videos" style="width:100%;max-width:900px;min-width:300px;" />
   <br><em>searching for videos</em>
-  <img src=".assets/demo3.png" alt="Additional Demo 2" style="width:100%;max-width:900px;min-width:300px;" />
+  <img src="assets/demo3.png" alt="Video plays in mpv" style="width:100%;max-width:900px;min-width:300px;" />
   <br><em>video plays in mpv</em>
 </p>
-
-**Demo Video**  
-[▶ Watch the demo video](https://github.com/user-attachments/assets/5b1a7f52-c5c3-405c-ae0a-7f113c3978b8)
 
 
 ## Features
@@ -81,10 +76,12 @@ GopherTube is a tui based youtube client. It scrapes and parses the youtube webs
 
 ## Prerequisites
 
-- [Go 1.21+](https://go.dev/dl/)
+- [Go 1.26+](https://go.dev/dl/) (only to build from source)
+- [fzf](https://github.com/junegunn/fzf) (menus and result lists)
+- [chafa](https://hpjansson.org/chafa/) (thumbnail previews)
 - [mpv](https://mpv.io/) (media player)
-- [chafa](https://hpjansson.org/chafa/) (terminal image preview)
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp) (YouTube downloader)
+- [ffmpeg](https://ffmpeg.org/) (optional, merges video and audio when downloading)
 
 
 
@@ -93,7 +90,10 @@ GopherTube is a tui based youtube client. It scrapes and parses the youtube webs
 
 ## Installation
 
-This assumes you have mpv and yt-dlp installed in your system. if not refer to this to install them first. 
+This assumes you have fzf, chafa, mpv and yt-dlp installed in your system (the AUR and Nix packages pull them in for you). If not, refer to these to install them first.
+
+[fzf installation](https://github.com/junegunn/fzf#installation)
+[chafa installation](https://hpjansson.org/chafa/download/)
 
 [mpv installation](https://mpv.io/installation/)
 [yt-dlp installation](https://github.com/yt-dlp/yt-dlp/wiki/Installation)
@@ -108,7 +108,12 @@ curl -sSL https://raw.githubusercontent.com/KrishnaSSH/GopherTube/main/install.s
 yay -S gophertube
 ```
 ```bash
-yay -S gophertube-bin 
+yay -S gophertube-bin
+```
+
+## Nix
+```bash
+nix run github:KrishnaSSH/GopherTube
 ```
 
 * the binary version of this package is not maintained by me contact the maintainer for issues
@@ -131,9 +136,9 @@ Create `~/.config/gophertube/gophertube.toml`:
 
 ```toml
 search_limit = 30
-quality = "1080p"           # default: 1080p (options: 1080p, 720p, 480p, 360p, Audio)
+quality = "720p"            # default: 720p (any "<height>p", or Audio for audio only)
 downloads_path = "/home/$USER/Videos/GopherTube"  # where to save downloads
-theme = "Minimal"                                 # default: Minimal (options: Minimal, Gopher, Gruvbox, etc)
+theme = "Slate"                                   # default: Slate (Slate, Tokyo Night, Catppuccin Mocha, Gruvbox, Nord, Dracula, Rose Pine, Everforest)
 fullscreen = true                                 # default: true; set to false for windowed mpv (tiling WMs)
 ```
 
@@ -142,19 +147,15 @@ fullscreen = true                                 # default: true; set to false 
 | Key             | Type   | Default                                   | Description                                  |
 |------------------|--------|-------------------------------------------|----------------------------------------------|
 | search_limit     | int    | 30                                        | Max results to fetch per page/load more.     |
-| quality          | string | "1080p"                                   | Preferred quality or `Audio` for audio-only. |
+| quality          | string | "720p"                                    | Preferred quality (`<height>p`) or `Audio` for audio-only. |
 | downloads_path   | string | "$HOME/Videos/GopherTube"                | Directory to save downloads.                 |
-| theme            | string | "Minimal"                                 | Default application theme.                   |
+| theme            | string | "Slate"                                   | Default application theme.                   |
 | fullscreen       | bool   | true                                      | Start mpv in fullscreen for video playback. Set to `false` for tiling WMs. |
 
 ---
 
 
 
-
-## Roadmap
-
-- thumbnail support in the bubbletea rewrite
 
 ## Star History
 
@@ -188,7 +189,6 @@ fullscreen = true                                 # default: true; set to false 
   </table>
 </div>
 
-
 ## License
 
 [![GPL v3](https://www.gnu.org/graphics/gplv3-127x51.png)](LICENSE)
@@ -204,3 +204,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
 ---
 
+### 🪙 Pump.fun GTUBE Coin
+
+**CA:** `Dtq69sS8jH66NotpbwaGvFQpSG1qtCMG6QpBrC4Jpump`
+
+[![Pump.fun](https://img.shields.io/badge/Pump.fun-View%20Coin-00D18C?style=for-the-badge)](https://pump.fun/coin/Dtq69sS8jH66NotpbwaGvFQpSG1qtCMG6QpBrC4Jpump)

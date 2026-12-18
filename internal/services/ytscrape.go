@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/ioutil"
 	"net/http"
 	"net/url"
 	"os"
@@ -17,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"gophertube/internal/types"
+	"github.com/krishnassh/gophertube/internal/types"
 )
 
 // Pre-compiled regex for better performance
@@ -254,7 +253,7 @@ func cacheThumbnailOptimized(url string) string {
 		return ""
 	}
 	hash := fmt.Sprintf("%x", md5.Sum([]byte(url)))
-	cacheDir := "/tmp/gophertube-thumbs"
+	cacheDir := filepath.Join(os.TempDir(), "gophertube-thumbs")
 	os.MkdirAll(cacheDir, 0o755)
 	thumbPath := filepath.Join(cacheDir, hash+".jpg")
 
@@ -303,7 +302,7 @@ func cacheThumbnailOptimized(url string) string {
 		}
 
 		tempPath := thumbPath + ".tmp"
-		if err := ioutil.WriteFile(tempPath, data, 0o644); err != nil {
+		if err := os.WriteFile(tempPath, data, 0o644); err != nil {
 			continue
 		}
 

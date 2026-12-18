@@ -1,13 +1,14 @@
-package app
+package cli
 
 import (
 	"errors"
 	"os"
+	"path/filepath"
 
-	"github.com/urfave/cli-altsrc/v3"
+	btoml "github.com/BurntSushi/toml"
+	altsrc "github.com/urfave/cli-altsrc/v3"
 	toml "github.com/urfave/cli-altsrc/v3/toml"
 	"github.com/urfave/cli/v3"
-	btoml "github.com/BurntSushi/toml"
 )
 
 // Flag names are constant since they are also used as keys to query the data.
@@ -24,12 +25,10 @@ const (
 	defaultDownloadsPath = "$HOME/Videos/GopherTube"
 )
 
-var (
-	errQualityFormat = errors.New("invalid format for quality provided")
-)
+var errQualityFormat = errors.New("invalid format for quality provided")
 
 func Flags() []cli.Flag {
-	var confDir string
+	var confPath string
 
 	return []cli.Flag{
 		&cli.StringFlag{
@@ -38,7 +37,7 @@ func Flags() []cli.Flag {
 			Sources:     cli.EnvVars("GOPHERTUBE_CONFIG"),
 			Value:       os.ExpandEnv(defaultConfigPath),
 			DefaultText: defaultConfigPath,
-			Destination: &confDir,
+			Destination: &confPath,
 			TakesFile:   true,
 		},
 		&cli.StringFlag{
@@ -46,7 +45,7 @@ func Flags() []cli.Flag {
 			Aliases:   []string{"d"},
 			TakesFile: true,
 			Sources: cli.NewValueSourceChain(
-				toml.TOML("downloads_path", altsrc.NewStringPtrSourcer(&confDir)),
+				toml.TOML("downloads_path", altsrc.NewStringPtrSourcer(&confPath)),
 			),
 			Value:       os.ExpandEnv(defaultDownloadsPath),
 			DefaultText: defaultDownloadsPath,
@@ -55,7 +54,7 @@ func Flags() []cli.Flag {
 			Name:    FlagSearchLimit,
 			Aliases: []string{"l"},
 			Sources: cli.NewValueSourceChain(
-				toml.TOML("search_limit", altsrc.NewStringPtrSourcer(&confDir)),
+				toml.TOML("search_limit", altsrc.NewStringPtrSourcer(&confPath)),
 			),
 			Value: 30,
 		},
@@ -63,7 +62,7 @@ func Flags() []cli.Flag {
 			Name:    FlagQuality,
 			Aliases: []string{"q"},
 			Sources: cli.NewValueSourceChain(
-				toml.TOML("quality", altsrc.NewStringPtrSourcer(&confDir)),
+				toml.TOML("quality", altsrc.NewStringPtrSourcer(&confPath)),
 			),
 			Value:     "720p",
 			Validator: IsValidQualityFmt,
@@ -72,29 +71,27 @@ func Flags() []cli.Flag {
 			Name:    FlagTheme,
 			Aliases: []string{"t"},
 			Sources: cli.NewValueSourceChain(
-				toml.TOML("theme", altsrc.NewStringPtrSourcer(&confDir)),
+				toml.TOML("theme", altsrc.NewStringPtrSourcer(&confPath)),
 			),
-			Value: "Minimal",
+			Value: "Slate",
 		},
 		&cli.BoolFlag{
 			Name: FlagFullscreen,
 			Sources: cli.NewValueSourceChain(
-				toml.TOML("fullscreen", altsrc.NewStringPtrSourcer(&confDir)),
+				toml.TOML("fullscreen", altsrc.NewStringPtrSourcer(&confPath)),
 			),
 			Value: true,
 		},
 	}
 }
 
-// Ensure argument format follows the "<int>p" pattern.
+// IsValidQualityFmt ensures argument format follows the "<int>p" pattern.
 // Ex: 720p, 1080p, etc...
 func IsValidQualityFmt(s string) error {
-	// Check if string ends with 'p'
 	if len(s) < 2 || s[len(s)-1] != 'p' {
 		return errQualityFormat
 	}
 
-	// Check if everything before 'p' is a valid integer
 	numPart := s[:len(s)-1]
 	for _, char := range numPart {
 		if char < '0' || char > '9' {
@@ -117,6 +114,10 @@ func SaveConfig(cmd *cli.Command) error {
 	confPath := cmd.String(FlagConfig)
 	if confPath == "" {
 		return errors.New("config path not found")
+	}
+
+	if err := os.MkdirAll(filepath.Dir(confPath), 0o755); err != nil {
+		return err
 	}
 
 	config := GopherTubeConfig{
