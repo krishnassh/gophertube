@@ -85,9 +85,12 @@ func Flags() []cli.Flag {
 	}
 }
 
-// IsValidQualityFmt ensures argument format follows the "<int>p" pattern.
-// Ex: 720p, 1080p, etc...
+// IsValidQualityFmt ensures argument format is "Audio" or follows the "<int>p" pattern.
+// Ex: 720p, 1080p, Audio, etc...
 func IsValidQualityFmt(s string) error {
+	if s == "Audio" {
+		return nil
+	}
 	if len(s) < 2 || s[len(s)-1] != 'p' {
 		return errQualityFormat
 	}
@@ -110,10 +113,13 @@ type GopherTubeConfig struct {
 	Fullscreen    bool   `toml:"fullscreen"`
 }
 
-func SaveConfig(cmd *cli.Command) error {
+func SaveConfig(cmd *cli.Command, quality string) error {
 	confPath := cmd.String(FlagConfig)
 	if confPath == "" {
 		return errors.New("config path not found")
+	}
+	if quality == "" {
+		quality = cmd.String(FlagQuality)
 	}
 
 	if err := os.MkdirAll(filepath.Dir(confPath), 0o755); err != nil {
@@ -122,7 +128,7 @@ func SaveConfig(cmd *cli.Command) error {
 
 	config := GopherTubeConfig{
 		SearchLimit:   int(cmd.Int(FlagSearchLimit)),
-		Quality:       cmd.String(FlagQuality),
+		Quality:       quality,
 		DownloadsPath: cmd.String(FlagDownloadsPath),
 		Theme:         CurrentThemeName(),
 		Fullscreen:    cmd.Bool(FlagFullscreen),

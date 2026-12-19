@@ -123,6 +123,7 @@ nix run github:KrishnaSSH/GopherTube
 ## Usage
 
 - Start the app: `gophertube`
+- On first run (when no config file exists yet), pick your default quality; it is saved to `~/.config/gophertube/gophertube.toml` and can be changed anytime under **Settings**.
 - Select between Search Youtube, Search Downloads, Settings, Quit. and press enter.
 - Use up down keys or j/k to move, Enter to play, Tab to load more, Esc to go back and ctrl-c to close
 - search something and mpv opens to play selected video.
