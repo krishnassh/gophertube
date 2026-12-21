@@ -69,6 +69,7 @@ GopherTube is a tui based youtube client. It scrapes and parses the youtube webs
 - **Playlists**: search them, watch or listen to a whole playlist, browse its videos, or download it into its own folder
 - **Downloads menu**: browse and play downloaded videos
 - **Thumbnail preview** in downloads menu
+- **Optional signed-in browsing**: Home, Subscriptions, Watch Later, Liked Videos and History from your own account, using an exported cookies file
 
 ## Who is this Project for?
 - this project is for everyone who enjoys tuis,
@@ -142,6 +143,8 @@ quality = "720p"            # default: 720p (any "<height>p", or Audio for audio
 downloads_path = "/home/$USER/Videos/GopherTube"  # where to save downloads
 theme = "Slate"                                   # default: Slate (Slate, Tokyo Night, Catppuccin Mocha, Gruvbox, Nord, Dracula, Rose Pine, Everforest)
 fullscreen = true                                 # default: true; set to false for windowed mpv (tiling WMs)
+cookies_file = "~/.config/gophertube/cookies.txt" # optional; enables the account feeds (see below)
+mark_watched = false                              # optional; keep your YouTube history and resume positions in step with what you play
 ```
 
 ### Configuration Options
@@ -153,6 +156,25 @@ fullscreen = true                                 # default: true; set to false 
 | downloads_path   | string | "$HOME/Videos/GopherTube"                | Directory to save downloads.                 |
 | theme            | string | "Slate"                                   | Default application theme.                   |
 | fullscreen       | bool   | true                                      | Start mpv in fullscreen for video playback. Set to `false` for tiling WMs. |
+| cookies_file     | string | unset                                     | Netscape `cookies.txt` of a signed-in YouTube session. Also `--cookies-file` or `$GOPHERTUBE_COOKIES`. |
+| cookies_from_browser | string | unset                                 | Browser to take the YouTube session from (`firefox`, `chrome`, `firefox:profile`...). Used instead of `cookies_file`. Also `--cookies-from-browser`. |
+| mark_watched     | bool   | false                                     | Record what you play in your YouTube watch history, including how far you got (needs cookies). |
+
+### Browsing your own account
+
+GopherTube never asks for your password. To see your feeds, give it the cookies of a browser session:
+
+1. Open a **private/incognito window**, sign in to YouTube, and export the cookies for `youtube.com` in Netscape format (for example with the "Get cookies.txt LOCALLY" or "cookies.txt" extension). Then close the window without signing out. YouTube rotates the cookies of a session that stays in use, so cookies exported from your everyday window stop working quickly.
+2. Save the file somewhere private: `chmod 600 ~/.config/gophertube/cookies.txt`. Anyone who can read it can use your account.
+3. Set `cookies_file` in the config.
+
+The main menu then shows **Home**, **Subscriptions**, **Watch Later**, **Liked Videos** and **History**. Tab loads more, like in search. Playback and downloads use the same cookies, so members-only and age-restricted videos work. Search stays anonymous, and the cookies are only sent to YouTube (`www.youtube.com`, plus `s.youtube.com` for the history reports below).
+
+Videos you had started on YouTube resume where you left off. With `mark_watched = true` it also works the other way: what you play is added to your watch history and your position is reported while mpv plays, so the website, the apps and GopherTube all continue from the same place. A video's action menu also gets **Like / remove like**.
+
+Exported cookies expire. To never export by hand, set `cookies_from_browser = "firefox"` (or `chrome`, `brave`, `firefox:profile`... anything yt-dlp's `--cookies-from-browser` accepts) instead of `cookies_file`, and stay signed in to YouTube in that browser. GopherTube then copies the browser's youtube.com cookies to a file under `~/.cache/gophertube/` at startup, before each playback or download, and whenever a feed says you are not signed in.
+
+If a feed says you are not signed in with `cookies_file`, the cookies have expired: export them again. Note that automated access with your account is against YouTube's terms of service, so use this at your own risk.
 
 ---
 

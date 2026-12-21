@@ -70,10 +70,11 @@ func expandPath(p string) string {
 // nowPlaying is what the playback screen shows.
 type nowPlaying struct {
 	Label, Title, Channel, Duration, Published string
+	Resume                                     string // position playback picks up from, "" when starting at the beginning
 }
 
 func nowPlayingFor(label string, v types.Video) nowPlaying {
-	return nowPlaying{label, v.Title, v.Author, v.Duration, v.Published}
+	return nowPlaying{Label: label, Title: v.Title, Channel: v.Author, Duration: v.Duration, Published: v.Published}
 }
 
 // playMpv shows the playback screen and runs mpv attached to the terminal, so
@@ -86,7 +87,7 @@ func playMpv(np nowPlaying, args ...string) error {
 
 	fmt.Print("\n\n")
 	fmt.Println("   " + S.Accent.Render(np.Label+": ") + S.Bold.Render(np.Title))
-	for _, r := range [][2]string{{"Channel:   ", np.Channel}, {"Duration:  ", np.Duration}, {"Published: ", np.Published}} {
+	for _, r := range [][2]string{{"Channel:   ", np.Channel}, {"Duration:  ", np.Duration}, {"Published: ", np.Published}, {"Resuming:  ", np.Resume}} {
 		if r[1] != "" {
 			fmt.Println("   " + S.Muted.Render(r[0]) + S.Text.Render(r[1]))
 		}
@@ -127,9 +128,40 @@ func tail(s string, n int) string {
 	return "\n  " + strings.Join(keep, "\n  ")
 }
 
+// playbackCookies is the cookies file handed to mpv and yt-dlp. With
+// cookies_from_browser it is exported again first: yt-dlp rewrites the file
+// it is given, and the session may have rotated since the last export. If
+// that fails, the previous export is still the best there is.
+func (a *app) playbackCookies() string {
+	a.refreshCookies()
+	return a.cookiesFile()
+}
+
+// mpvAccountArgs makes mpv's yt-dlp hook play as the signed-in account, so
+// members-only and age-restricted videos work. The -append form is used
+// because a plain --ytdl-raw-options would split a path on its commas.
+// The watch history is ours to report (see playVideo): yt-dlp's own
+// mark-watched would file every video as watched to the end.
+func (a *app) mpvAccountArgs() []string {
+	cookies := a.playbackCookies()
+	if cookies == "" {
+		return nil
+	}
+	return []string{"--ytdl-raw-options-append=cookies=" + cookies}
+}
+
+// ytdlpAccountArgs makes a yt-dlp download run as the signed-in account.
+func (a *app) ytdlpAccountArgs() []string {
+	cookies := a.playbackCookies()
+	if cookies == "" {
+		return nil
+	}
+	return []string{"--cookies", cookies}
+}
+
 // watch plays v, followed by any further URLs.
 func (a *app) watch(v types.Video, next ...string) error {
-	var args []string
+	args := a.mpvAccountArgs()
 	if a.fullscreen() {
 		args = append(args, "--fs")
 	}
@@ -138,12 +170,15 @@ func (a *app) watch(v types.Video, next ...string) error {
 		args = append(args, "--no-video")
 	}
 	args = append(args, "--ytdl-format="+format)
-	return playMpv(nowPlayingFor("Playing", v), append(append(args, v.URL), next...)...)
+	if len(next) > 0 { // a queue: resuming and history are for single videos
+		return playMpv(nowPlayingFor("Playing", v), append(append(args, v.URL), next...)...)
+	}
+	return a.playVideo(nowPlayingFor("Playing", v), v, args...)
 }
 
 func (a *app) listen(v types.Video) error {
-	return playMpv(nowPlayingFor("Playing audio", v),
-		"--no-video", "--ytdl-format=bestaudio[ext=m4a]/bestaudio", v.URL)
+	args := append(a.mpvAccountArgs(), "--no-video", "--ytdl-format=bestaudio[ext=m4a]/bestaudio")
+	return a.playVideo(nowPlayingFor("Playing audio", v), v, args...)
 }
 
 // playFiles plays the named files in dir, one after another.
@@ -194,6 +229,7 @@ func (a *app) download(v types.Video, quality string) error {
 		}
 	}
 	args, warning := downloadArgs(dir, name, quality)
+	args = append(args, a.ytdlpAccountArgs()...)
 
 	if err := runDownload(fmt.Sprintf("Downloading %s as %s", v.Title, quality), append(args, v.URL)); err != nil {
 		return err

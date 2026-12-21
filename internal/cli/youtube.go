@@ -165,6 +165,28 @@ func (a *app) searchScreen(title string, search searcher, act func(types.Video) 
 	}
 }
 
+const likeAction = "Like / remove like"
+
+// toggleLike likes v on the account, or takes the like back if it is
+// already liked.
+func (a *app) toggleLike(v types.Video) error {
+	acc, err := a.signedIn()
+	if err != nil {
+		return err
+	}
+	w, err := acc.OpenVideo(v.URL)
+	if err != nil {
+		return err
+	}
+	if err := w.SetLiked(!w.Liked); err != nil {
+		return err
+	}
+	if w.Liked {
+		return dialog("Like", S.Success, "Liked.")
+	}
+	return dialog("Like", S.Muted, "Like removed.")
+}
+
 // videoActions asks what to do with v and does it. rest, when v was picked
 // from a playlist, is the playlist from v onwards.
 func (a *app) videoActions(v types.Video, rest []types.Video) error {
@@ -172,11 +194,19 @@ func (a *app) videoActions(v types.Video, rest []types.Video) error {
 	if len(rest) > 1 {
 		actions = append(actions, "Watch from here")
 	}
+	if a.cookiesFile() != "" {
+		actions = append(actions, likeAction)
+	}
 	action, err := pick("Action", actions, "")
 	if err != nil {
 		return err
 	}
 	switch action {
+	case likeAction:
+		if err := a.toggleLike(v); err != nil {
+			return err
+		}
+		return a.videoActions(v, rest)
 	case "Download":
 		q, err := a.pickQuality()
 		if err != nil {

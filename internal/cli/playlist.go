@@ -92,6 +92,7 @@ func (a *app) downloadPlaylist(p types.Video, quality string) error {
 		return err
 	}
 	args, warning := downloadArgs(dir, "%(playlist_index)03d-%(title).150B", quality)
+	args = append(args, a.ytdlpAccountArgs()...)
 	args = append(args, "--yes-playlist", "--no-write-playlist-metafiles", p.URL)
 
 	err := runDownload(fmt.Sprintf("Downloading playlist %s as %s", p.Title, quality), args)
