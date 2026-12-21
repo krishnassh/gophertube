@@ -65,15 +65,18 @@ func (a *app) refreshCookies() (bool, error) {
 func (a *app) run() error {
 	screens := map[string]func() error{
 		"Search YouTube":   a.youtubeScreen,
+		"Search Playlists": a.playlistScreen,
 		"Search Downloads": a.downloadsScreen,
 		"Settings":         a.settingsScreen,
 	}
 	// Start from the browser's current session, so playback has cookies
 	// even before a feed is opened.
 	if _, err := a.refreshCookies(); err != nil {
-		showError(err)
+		if showError(err) != nil {
+			return nil
+		}
 	}
-	menu := []string{"Search YouTube"}
+	menu := []string{"Search YouTube", "Search Playlists"}
 	if a.cookiesFile() != "" { // account feeds only show up once cookies are set
 		for _, kind := range services.FeedKinds {
 			screens[string(kind)] = func() error { return a.feedScreen(kind) }
@@ -94,12 +97,14 @@ func (a *app) run() error {
 		if !ok { // Quit
 			return nil
 		}
-		switch err := screen(); {
+		switch err := safely(screen); {
 		case err == nil, errors.Is(err, errBack):
 		case errors.Is(err, errQuit):
 			return nil
 		default:
-			showError(err)
+			if showError(err) != nil {
+				return nil
+			}
 		}
 	}
 }

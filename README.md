@@ -48,18 +48,14 @@ GopherTube is a tui based youtube client. It scrapes and parses the youtube webs
 
 **Screenshots**
 
-<table>
-  <tr>
-    <td width="33%"><img src="assets/demo1.png" alt="Main menu" width="100%" /></td>
-    <td width="33%"><img src="assets/demo2.png" alt="Searching for videos" width="100%" /></td>
-    <td width="33%"><img src="assets/demo3.png" alt="Video plays in mpv" width="100%" /></td>
-  </tr>
-  <tr>
-    <td align="center"><em>main menu</em></td>
-    <td align="center"><em>searching for videos</em></td>
-    <td align="center"><em>video plays in mpv</em></td>
-  </tr>
-</table>
+<p align="left">
+  <img src="assets/demo1.png" alt="Main menu" style="width:100%;max-width:900px;min-width:300px;" />
+  <br><em>main menu</em>
+  <img src="assets/demo2.png" alt="Searching for videos" style="width:100%;max-width:900px;min-width:300px;" />
+  <br><em>searching for videos</em>
+  <img src="assets/demo3.png" alt="Video plays in mpv" style="width:100%;max-width:900px;min-width:300px;" />
+  <br><em>video plays in mpv</em>
+</p>
 
 
 ## Features
@@ -70,6 +66,7 @@ GopherTube is a tui based youtube client. It scrapes and parses the youtube webs
 - Keyboard navigation (arrows, Enter, Tab, Esc)
 - TOML config
 - **Download videos** with quality selection ([yt-dlp](https://github.com/yt-dlp/yt-dlp))
+- **Playlists**: search them, watch or listen to a whole playlist, browse its videos, or download it into its own folder
 - **Downloads menu**: browse and play downloaded videos
 - **Thumbnail preview** in downloads menu
 - **Optional signed-in browsing**: Home, Subscriptions, Watch Later, Liked Videos and History from your own account, using an exported cookies file
@@ -83,7 +80,7 @@ GopherTube is a tui based youtube client. It scrapes and parses the youtube webs
 
 - [Go 1.26+](https://go.dev/dl/) (only to build from source)
 - [fzf](https://github.com/junegunn/fzf) (menus and result lists)
-- [chafa](https://hpjansson.org/chafa/) (thumbnail previews)
+- [chafa](https://hpjansson.org/chafa/) (thumbnail previews, with `awk` for Kitty image spacing)
 - [mpv](https://mpv.io/) (media player)
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp) (YouTube downloader)
 - [ffmpeg](https://ffmpeg.org/) (optional, merges video and audio when downloading)
@@ -128,9 +125,10 @@ nix run github:KrishnaSSH/GopherTube
 ## Usage
 
 - Start the app: `gophertube`
-- Select between Search Youtube, Search Downloads, Settings, Quit. and press enter.
+- Select between Search Youtube, Search Playlists, Search Downloads, Settings, Quit. and press enter.
 - Use up down keys or j/k to move, Enter to play, Tab to load more, Esc to go back and ctrl-c to close
 - search something and mpv opens to play selected video.
+- While a playlist plays, `<` and `>` in mpv skip between videos. In the downloads menu, picking a video from a playlist folder plays on from there.
 
 
 ---
@@ -215,7 +213,6 @@ If a feed says you are not signed in with `cookies_file`, the cookies have expir
   </table>
 </div>
 
-
 ## License
 
 [![GPL v3](https://www.gnu.org/graphics/gplv3-127x51.png)](LICENSE)
@@ -231,3 +228,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
 ---
 
+### 🪙 Pump.fun GTUBE Coin
+
+**CA:** `Dtq69sS8jH66NotpbwaGvFQpSG1qtCMG6QpBrC4Jpump`
+
+[![Pump.fun](https://img.shields.io/badge/Pump.fun-View%20Coin-00D18C?style=for-the-badge)](https://pump.fun/coin/Dtq69sS8jH66NotpbwaGvFQpSG1qtCMG6QpBrC4Jpump)

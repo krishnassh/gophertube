@@ -42,10 +42,13 @@ func rowIndex(row string, n int) (int, bool) {
 	return i, err == nil && i >= 0 && i < n
 }
 
-// pickVideo lists videos with a thumbnail preview. Tab calls more, which
-// returns the list extended with further results; the extended list is
-// returned along with the chosen index.
-func (a *app) pickVideo(videos []types.Video, cursor int, more func(have []types.Video) ([]types.Video, error)) ([]types.Video, int, error) {
+// searcher returns up to limit results for query.
+type searcher func(query string, limit int) ([]types.Video, error)
+
+// pickVideo lists videos (or playlists) with a thumbnail preview. If more is
+// not nil, Tab loads more results through it, in which case the extended list
+// is returned along with the chosen index.
+func (a *app) pickVideo(videos []types.Video, cursor int, more func(limit int) ([]types.Video, error)) ([]types.Video, int, error) {
 	filter := ""
 	for {
 		args := []string{
@@ -59,7 +62,11 @@ func (a *app) pickVideo(videos []types.Video, cursor int, more func(have []types
 		if cursor > 0 && cursor < len(videos) {
 			args = append(args, startAt(cursor))
 		}
-		res, err := runFzf(fzfOpts{Input: videoRows(videos), Args: args, Expect: []string{"tab"}, PrintQuery: true})
+		var expect []string
+		if more != nil {
+			expect = []string{"tab"}
+		}
+		res, err := runFzf(fzfOpts{Input: videoRows(videos), Args: args, Expect: expect, PrintQuery: true})
 		if err != nil {
 			return videos, -1, err
 		}
@@ -79,26 +86,41 @@ func (a *app) pickVideo(videos []types.Video, cursor int, more func(have []types
 			return videos, picked, nil
 		}
 
-		longer, err := more(videos)
+		found, err := more(len(videos) + a.searchLimit())
 		switch {
 		case err != nil:
-			notify(S.Danger.Render("Could not load more: " + err.Error()))
-		case len(longer) <= len(videos):
-			notify(S.Muted.Render("No more results."))
+			if showError(fmt.Errorf("could not load more: %w", err)) != nil {
+				return videos, -1, errQuit
+			}
+		case len(found) <= len(videos):
+			if dialog("Search", S.Muted, "No more results.") != nil {
+				return videos, -1, errQuit
+			}
 		default:
-			videos, cursor = longer, picked
+			videos, cursor = found, picked
 		}
 	}
 }
 
 func (a *app) youtubeScreen() error {
+	return a.searchScreen("Search YouTube", searchVideos, func(v types.Video) error {
+		return a.videoActions(v, nil)
+	})
+}
+
+func (a *app) playlistScreen() error {
+	return a.searchScreen("Search Playlists", searchPlaylists, a.playlistActions)
+}
+
+// searchScreen loops over query prompt, result list and the chosen action.
+func (a *app) searchScreen(title string, search searcher, act func(types.Video) error) error {
 	var query string
 	var videos []types.Video
 	var cursor int
 
 	for {
 		if len(videos) == 0 {
-			q, err := promptQuery("Search YouTube", query)
+			q, err := promptQuery(title, query)
 			if err != nil {
 				return err
 			}
@@ -106,12 +128,14 @@ func (a *app) youtubeScreen() error {
 				continue
 			}
 			query = q
-			found, err := searchVideos(query, a.searchLimit())
+			found, err := search(query, a.searchLimit())
 			if err != nil || len(found) == 0 {
 				if err == nil {
 					err = errors.New("no results found")
 				}
-				showError(err)
+				if err := showError(err); err != nil {
+					return err
+				}
 				continue
 			}
 			videos, cursor = found, 0
@@ -119,8 +143,8 @@ func (a *app) youtubeScreen() error {
 
 		var idx int
 		var err error
-		videos, idx, err = a.pickVideo(videos, cursor, func(have []types.Video) ([]types.Video, error) {
-			return searchVideos(query, len(have)+a.searchLimit())
+		videos, idx, err = a.pickVideo(videos, cursor, func(limit int) ([]types.Video, error) {
+			return search(query, limit)
 		})
 		if errors.Is(err, errBack) {
 			videos = nil // back to the query prompt, prefilled
@@ -131,15 +155,16 @@ func (a *app) youtubeScreen() error {
 		}
 		cursor = idx
 
-		if err := a.videoActions(videos[idx]); errors.Is(err, errQuit) {
+		if err := act(videos[idx]); errors.Is(err, errQuit) {
 			return err
 		} else if err != nil && !errors.Is(err, errBack) {
-			showError(err)
+			if err := showError(err); err != nil {
+				return err
+			}
 		}
 	}
 }
 
-// videoActions asks what to do with v and does it.
 const likeAction = "Like / remove like"
 
 // toggleLike likes v on the account, or takes the like back if it is
@@ -157,15 +182,18 @@ func (a *app) toggleLike(v types.Video) error {
 		return err
 	}
 	if w.Liked {
-		notify(S.Success.Render("Liked."))
-	} else {
-		notify(S.Muted.Render("Like removed."))
+		return dialog("Like", S.Success, "Liked.")
 	}
-	return nil
+	return dialog("Like", S.Muted, "Like removed.")
 }
 
-func (a *app) videoActions(v types.Video) error {
+// videoActions asks what to do with v and does it. rest, when v was picked
+// from a playlist, is the playlist from v onwards.
+func (a *app) videoActions(v types.Video, rest []types.Video) error {
 	actions := []string{"Watch", "Download", "Listen"}
+	if len(rest) > 1 {
+		actions = append(actions, "Watch from here")
+	}
 	if a.cookiesFile() != "" {
 		actions = append(actions, likeAction)
 	}
@@ -178,16 +206,26 @@ func (a *app) videoActions(v types.Video) error {
 		if err := a.toggleLike(v); err != nil {
 			return err
 		}
-		return a.videoActions(v)
+		return a.videoActions(v, rest)
 	case "Download":
-		q, err := pick("Quality", []string{"1080p", "720p", "480p", "360p", "Audio"}, a.quality())
+		q, err := a.pickQuality()
 		if err != nil {
 			return err
 		}
 		return a.download(v, q)
 	case "Listen":
 		return a.listen(v)
+	case "Watch from here":
+		urls := make([]string, len(rest)-1)
+		for i, next := range rest[1:] {
+			urls[i] = next.URL
+		}
+		return a.watch(v, urls...)
 	default:
 		return a.watch(v)
 	}
+}
+
+func (a *app) pickQuality() (string, error) {
+	return pick("Quality", []string{"1080p", "720p", "480p", "360p", "Audio"}, a.quality())
 }

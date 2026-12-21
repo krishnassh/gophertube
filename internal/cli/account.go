@@ -50,14 +50,13 @@ func (a *app) feedScreen(kind services.FeedKind) error {
 		}
 	}
 	if len(feed.Videos) == 0 {
-		notify(S.Muted.Render("Nothing in " + string(kind) + "."))
-		return nil
+		return dialog(string(kind), S.Muted, "Nothing in "+string(kind)+".")
 	}
 
 	videos, cursor := feed.Videos, 0
 	for {
 		var idx int
-		videos, idx, err = a.pickVideo(videos, cursor, func([]types.Video) ([]types.Video, error) {
+		videos, idx, err = a.pickVideo(videos, cursor, func(int) ([]types.Video, error) {
 			err := a.moreFeed(feed)
 			return feed.Videos, err
 		})
@@ -66,10 +65,12 @@ func (a *app) feedScreen(kind services.FeedKind) error {
 		}
 		cursor = idx
 
-		if err := a.videoActions(videos[idx]); errors.Is(err, errQuit) {
+		if err := a.videoActions(videos[idx], nil); errors.Is(err, errQuit) {
 			return err
 		} else if err != nil && !errors.Is(err, errBack) {
-			showError(err)
+			if err := showError(err); err != nil {
+				return err
+			}
 		}
 	}
 }

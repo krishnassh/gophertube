@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+
+	"github.com/krishnassh/gophertube/internal/services"
 )
 
 // Navigation outcomes. Every screen returns one of these (or a real error)
@@ -128,19 +130,56 @@ func pick(title string, choices []string, current string) (string, error) {
 	return res.Items[0], nil
 }
 
-// promptQuery asks for a line of text using fzf as the input box.
+// suggestArg is the hidden argument fzf uses to re-run this binary for
+// autocomplete; see RunSuggest.
+const suggestArg = "__suggest"
+
+// RunSuggest handles `gophertube __suggest <query>`: it prints the query
+// followed by YouTube's suggestions, one per line, and reports whether args
+// was such a call. Failures degrade to just the query.
+func RunSuggest(args []string) bool {
+	if len(args) < 2 || args[1] != suggestArg {
+		return false
+	}
+	q := strings.TrimSpace(strings.Join(args[2:], " "))
+	if q == "" {
+		return true
+	}
+	fmt.Println(cleanField(q))
+	sugg, _ := services.Suggestions(q)
+	for _, s := range sugg {
+		if s = cleanField(s); s != "" && s != q {
+			fmt.Println(s)
+		}
+	}
+	return true
+}
+
+// promptQuery asks for a line of text using fzf as the input box, listing
+// YouTube's search suggestions as you type. Enter takes the highlighted row;
+// the first row is always the text as typed.
 func promptQuery(prompt, initial string) (string, error) {
-	res, err := runFzf(fzfOpts{
-		PrintQuery: true,
-		Args: []string{
-			"--disabled", "--layout=reverse", "--no-info",
-			"--prompt=" + prompt + " > ",
-			"--bind=enter:accept-or-print-query",
-			"--query=" + initial,
-		},
-	})
+	args := []string{
+		"--disabled", "--layout=reverse", "--no-info",
+		"--prompt=" + prompt + " > ",
+		"--bind=enter:accept-or-print-query",
+		"--query=" + initial,
+	}
+	var env []string
+	if exe, err := os.Executable(); err == nil {
+		env = []string{"GOPHERTUBE_BIN=" + exe}
+		reload := `"$GOPHERTUBE_BIN" ` + suggestArg + ` {q}`
+		args = append(args,
+			"--bind=start:reload:"+reload,
+			"--bind=change:reload:sleep 0.1; "+reload,
+		)
+	}
+	res, err := runFzf(fzfOpts{PrintQuery: true, Args: args, Env: env})
 	if err != nil {
 		return "", err
+	}
+	if len(res.Items) > 0 {
+		return strings.TrimSpace(res.Items[0]), nil
 	}
 	return strings.TrimSpace(res.Query), nil
 }

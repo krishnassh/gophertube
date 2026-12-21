@@ -24,6 +24,9 @@ const (
 // reported to the account's history as it goes.
 func (a *app) playVideo(np nowPlaying, v types.Video, args ...string) error {
 	id := services.VideoID(v.URL)
+	if id == "" { // a playlist: nothing to resume or report
+		return playMpv(np, append(args, v.URL)...)
+	}
 	start, known := a.positions[id]
 	if !known {
 		start = float64(v.StartSeconds)
@@ -41,7 +44,9 @@ func (a *app) playVideo(np nowPlaying, v types.Video, args ...string) error {
 			w, err = acc.OpenVideo(v.URL)
 		}
 		if err != nil {
-			notify(S.Warning.Render("Not syncing with your YouTube history: " + err.Error()))
+			if dialog("History", S.Warning, "Not syncing with your YouTube history:\n"+describe(err)) != nil {
+				return errQuit
+			}
 		} else {
 			rec = &recorder{w: w}
 		}

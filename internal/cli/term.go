@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bufio"
 	"fmt"
 	"io"
 	"os"
@@ -11,7 +10,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"syscall"
-	"time"
 )
 
 // Terminal state that must be put back no matter how we exit. Anything that
@@ -80,10 +78,13 @@ func guardTerminal() {
 	ch := make(chan os.Signal, 1)
 	signal.Notify(ch, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
 	go func() {
-		<-ch
+		sig := <-ch
 		restoreTTY()
 		leaveScreen()
 		fmt.Print("\033[?25h")
+		if sig == syscall.SIGINT {
+			os.Exit(0) // Ctrl+C is a normal way to quit
+		}
 		os.Exit(130)
 	}()
 }
@@ -96,22 +97,4 @@ func printProgress(label string, current, total int) {
 	filled := min(current*width/total, width)
 	bar := S.Accent.Render(strings.Repeat("█", filled)) + S.Muted.Render(strings.Repeat("░", width-filled))
 	fmt.Printf("\033[3;4H\033[2K%s  %s  %3d%%", S.Muted.Render(label), bar, current*100/total)
-}
-
-// pause shows msg and waits for Enter.
-func pause(msg string) {
-	fmt.Println("  " + msg)
-	fmt.Println("  " + S.Muted.Render("Press Enter to return..."))
-	_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
-}
-
-// notify shows msg briefly without waiting for input.
-func notify(msg string) {
-	fmt.Println("  " + msg)
-	time.Sleep(900 * time.Millisecond)
-}
-
-// showError reports an error to the user without ending the program.
-func showError(err error) {
-	pause(S.Danger.Render("Error: " + err.Error()))
 }

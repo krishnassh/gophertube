@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -19,8 +18,8 @@ import (
 	"github.com/krishnassh/gophertube/internal/types"
 )
 
-// Pre-compiled regex for better performance
-var ytInitialDataRegex = regexp.MustCompile(`(?s)var ytInitialData = (\{.*?\});`)
+// ytInitialDataMarker precedes the JSON blob embedded in the results page.
+var ytInitialDataMarker = []byte("var ytInitialData = ")
 
 // Optimized HTTP client with better connection pooling
 var httpClient = &http.Client{
@@ -36,13 +35,16 @@ var httpClient = &http.Client{
 
 // Video extraction with early termination
 func extractVideosFromJSON(data []byte, limit int) ([]types.Video, error) {
-	m := ytInitialDataRegex.FindSubmatch(data)
-	if len(m) < 2 {
+	if limit <= 0 {
+		return nil, errors.New("limit must be positive")
+	}
+	start := bytes.Index(data, ytInitialDataMarker)
+	if start < 0 {
 		return nil, errors.New("ytInitialData not found")
 	}
-
+	// Decode exactly one JSON value; a regex would stop at a "};" inside a string.
 	var root map[string]interface{}
-	if err := json.Unmarshal(m[1], &root); err != nil {
+	if err := json.NewDecoder(bytes.NewReader(data[start+len(ytInitialDataMarker):])).Decode(&root); err != nil {
 		return nil, err
 	}
 
@@ -107,7 +109,10 @@ func extractVideosFromJSON(data []byte, limit int) ([]types.Video, error) {
 			}
 
 			// Recursively check other map values
-			for _, v := range m {
+			for k, v := range m {
+				if k == "contents" || k == "tabs" || k == "sectionListRenderer" {
+					continue // already visited above
+				}
 				if extractVideos(v) {
 					return true
 				}
@@ -143,6 +148,9 @@ func SearchYouTube(query string, limit int, progress func(current, total int)) (
 		return nil, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("YouTube returned %s", resp.Status)
+	}
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, err
@@ -198,15 +206,32 @@ func SearchYouTube(query string, limit int, progress func(current, total int)) (
 		progress(2, 2+limit)
 	}
 
-	// Load all thumbnails concurrently for faster loading
+	fetchThumbnails(videos, func(done int) {
+		if progress != nil {
+			progress(2+done, 2+limit)
+		}
+	})
+	CleanupHTTPConnections()
+
+	return videos, nil
+}
+
+// thumbnailWorkers bounds parallel downloads; playlists can hold thousands.
+const thumbnailWorkers = 16
+
+// fetchThumbnails fills in ThumbnailPath, calling progress after each one.
+func fetchThumbnails(videos []types.Video, progress func(done int)) {
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	done := 0
+	slots := make(chan struct{}, thumbnailWorkers)
 
-	for i := 0; i < len(videos); i++ {
+	for i := range videos {
 		wg.Add(1)
+		slots <- struct{}{}
 		go func(i int) {
 			defer wg.Done()
+			defer func() { <-slots }()
 			thumbPath := cacheThumbnailOptimized(videos[i].Thumbnail)
 			if thumbPath == "" && videos[i].Thumbnail != "" {
 				thumbPath = tryFallbackThumbnails(videos[i].Thumbnail)
@@ -214,18 +239,12 @@ func SearchYouTube(query string, limit int, progress func(current, total int)) (
 			videos[i].ThumbnailPath = thumbPath
 
 			mu.Lock()
+			defer mu.Unlock()
 			done++
-			if progress != nil {
-				progress(2+done, 2+limit)
-			}
-			mu.Unlock()
+			progress(done)
 		}(i)
 	}
-
 	wg.Wait()
-	CleanupHTTPConnections()
-
-	return videos, nil
 }
 
 // Optimized fallback thumbnail function
@@ -331,6 +350,9 @@ func parseVideoRenderer(vr interface{}) types.Video {
 	}
 	title := safeJQText(m, "title", "runs", 0, "text")
 	videoId := safeJQString(m, "videoId")
+	if videoId == "" {
+		return types.Video{}
+	}
 	url := "https://www.youtube.com/watch?v=" + videoId
 	channel := safeJQText(m, "longBylineText", "runs", 0, "text")
 	duration := safeJQString(m, "lengthText", "simpleText")
