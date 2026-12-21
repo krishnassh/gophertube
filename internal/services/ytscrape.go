@@ -25,6 +25,7 @@ var ytInitialDataMarker = []byte("var ytInitialData = ")
 var httpClient = &http.Client{
 	Timeout: 10 * time.Second,
 	Transport: &http.Transport{
+		Proxy:               http.ProxyFromEnvironment,
 		MaxIdleConns:        100,
 		MaxIdleConnsPerHost: 10,
 		IdleConnTimeout:     90 * time.Second,
@@ -286,6 +287,7 @@ func cacheThumbnailOptimized(url string) string {
 		client := &http.Client{
 			Timeout: timeout,
 			Transport: &http.Transport{
+				Proxy:               http.ProxyFromEnvironment,
 				MaxIdleConns:        10,
 				MaxIdleConnsPerHost: 5,
 				IdleConnTimeout:     30 * time.Second,
