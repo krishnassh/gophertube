@@ -32,7 +32,6 @@ A simple terminal YouTube client for searching and watching videos using [yt-dlp
   - [Quick Install](#installation)
   - [Manual Installation](#installation)
 - [Usage](#usage)
-  - [Keyboard Shortcuts](#keyboard-shortcuts)
 - [Configuration](#configuration)
   - [Configuration Options](#configuration-options)
 - [Star History](#star-history)
@@ -40,7 +39,7 @@ A simple terminal YouTube client for searching and watching videos using [yt-dlp
 
 ## Overview
 
-GopherTube is a tui based youtube client. It scrapes and parses the youtube website to get the metadate and uses [mpv](https://mpv.io/) to play videos. The ui is built with [Bubble Tea](https://github.com/charmbracelet/bubbletea), with thumbnail previews drawn by [chafa](https://hpjansson.org/chafa/), and is keyboard driven.
+GopherTube is a tui based youtube client. It scrapes and parses the youtube website to get the metadata and uses [mpv](https://mpv.io/) to play videos. The ui is built with [Bubble Tea](https://github.com/charmbracelet/bubbletea), with thumbnail previews drawn by [chafa](https://hpjansson.org/chafa/), and is keyboard driven.
 
 <p align="left">
   <img src="assets/demo.gif" alt="GopherTube demo" style="width:100%;max-width:900px;min-width:300px;" />
@@ -72,7 +71,7 @@ GopherTube is a tui based youtube client. It scrapes and parses the youtube webs
 
 ## Who is this Project for?
 - this project is for everyone who enjoys tuis,
-- anyone who wants to watch videos while using low system resources. for example if you have an older or lowspec machine that struggles to run youtube in full web browser this app might help you cut down recourse usage.
+- anyone who wants to watch videos while using low system resources. for example if you have an older or lowspec machine that struggles to run youtube in full web browser this app might help you cut down resource usage.
 ---
 
 ## Prerequisites
@@ -220,3 +219,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 **CA:** `Dtq69sS8jH66NotpbwaGvFQpSG1qtCMG6QpBrC4Jpump`
 
 [![Pump.fun](https://img.shields.io/badge/Pump.fun-View%20Coin-00D18C?style=for-the-badge)](https://pump.fun/coin/Dtq69sS8jH66NotpbwaGvFQpSG1qtCMG6QpBrC4Jpump)
+
