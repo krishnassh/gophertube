@@ -7,20 +7,21 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/ioutil"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
-	"gophertube/internal/types"
+	"github.com/krishnassh/gophertube/internal/types"
 )
 
-// Pre-compiled regex for better performance
-var ytInitialDataRegex = regexp.MustCompile(`(?s)var ytInitialData = (\{.*?\});`)
+// ytInitialDataMarker precedes the JSON blob embedded in the results page.
+var ytInitialDataMarker = []byte("var ytInitialData = ")
 
 // Optimized HTTP client with better connection pooling
 var httpClient = &http.Client{
@@ -34,179 +35,168 @@ var httpClient = &http.Client{
 	},
 }
 
-// Video extraction with early termination
-func extractVideosFromJSON(data []byte, limit int) ([]types.Video, error) {
-	m := ytInitialDataRegex.FindSubmatch(data)
-	if len(m) < 2 {
+// initialData decodes the ytInitialData object YouTube embeds in its pages.
+func initialData(page []byte) (any, error) {
+	start := bytes.Index(page, ytInitialDataMarker)
+	if start < 0 {
 		return nil, errors.New("ytInitialData not found")
 	}
-
-	var root map[string]interface{}
-	if err := json.Unmarshal(m[1], &root); err != nil {
+	// Decode exactly one JSON value; a regex would stop at a "};" inside a string.
+	var root any
+	if err := json.NewDecoder(bytes.NewReader(page[start+len(ytInitialDataMarker):])).Decode(&root); err != nil {
 		return nil, err
 	}
-
-	videos := make([]types.Video, 0, limit)
-	seen := make(map[string]struct{}, limit)
-
-	// Targeted JSON navigation - look for specific paths where videos are stored
-	var extractVideos func(interface{}) bool
-	extractVideos = func(node interface{}) bool {
-		if len(videos) >= limit {
-			return true // Early termination
-		}
-
-		if m, ok := node.(map[string]interface{}); ok {
-			// Check for videoRenderer first (most common)
-			if vr, ok := m["videoRenderer"]; ok {
-				v := parseVideoRenderer(vr)
-				if v.Title != "" && v.URL != "" {
-					if _, ok := seen[v.URL]; !ok {
-						seen[v.URL] = struct{}{}
-						videos = append(videos, v)
-						if len(videos) >= limit {
-							return true
-						}
-					}
-				}
-			}
-
-			// Check for compactVideoRenderer
-			if cr, ok := m["compactVideoRenderer"]; ok {
-				v := parseVideoRenderer(cr)
-				if v.Title != "" && v.URL != "" {
-					if _, ok := seen[v.URL]; !ok {
-						seen[v.URL] = struct{}{}
-						videos = append(videos, v)
-						if len(videos) >= limit {
-							return true
-						}
-					}
-				}
-			}
-
-			// Look for content array which contains videos
-			if content, ok := m["contents"]; ok {
-				if extractVideos(content) {
-					return true
-				}
-			}
-
-			// Look for tab contents
-			if tabs, ok := m["tabs"]; ok {
-				if extractVideos(tabs) {
-					return true
-				}
-			}
-
-			// Look for section list renderer
-			if sections, ok := m["sectionListRenderer"]; ok {
-				if extractVideos(sections) {
-					return true
-				}
-			}
-
-			// Recursively check other map values
-			for _, v := range m {
-				if extractVideos(v) {
-					return true
-				}
-			}
-		} else if arr, ok := node.([]interface{}); ok {
-			for _, v := range arr {
-				if extractVideos(v) {
-					return true
-				}
-			}
-		}
-		return false
-	}
-
-	extractVideos(root)
-
-	if len(videos) == 0 {
-		return nil, errors.New("no videos found")
-	}
-
-	return videos, nil
+	return root, nil
 }
 
-func SearchYouTube(query string, limit int, progress func(current, total int)) ([]types.Video, error) {
-	if progress != nil {
-		progress(0, 2+limit)
-	}
+// videoList collects up to limit videos, each address once.
+type videoList struct {
+	limit  int
+	videos []types.Video
+	seen   map[string]bool
+}
 
-	// Single optimized request with best parameters
-	url := "https://www.youtube.com/results?search_query=" + urlQueryEscape(query) + "&sp=EgIQAQ%253D%253D&hl=en&gl=US"
-	resp, err := httpClient.Get(url)
+func newVideoList(limit int) *videoList {
+	return &videoList{limit: limit, videos: make([]types.Video, 0, limit), seen: make(map[string]bool, limit)}
+}
+
+func (l *videoList) full() bool { return len(l.videos) >= l.limit }
+
+// add keeps v unless it is empty, already listed, or the list is full.
+func (l *videoList) add(v types.Video) {
+	if v.Title == "" || v.URL == "" || l.seen[v.URL] || l.full() {
+		return
+	}
+	l.seen[v.URL] = true
+	l.videos = append(l.videos, v)
+}
+
+// rendererKeys are the objects in YouTube's data that describe one video.
+var rendererKeys = []string{"videoRenderer", "compactVideoRenderer"}
+
+// walkOrder are the keys the page lists its videos under; they are visited
+// before the other keys of an object so that the results keep their ranking.
+var walkOrder = []string{"contents", "tabs", "sectionListRenderer"}
+
+// collect walks YouTube's data in order, adding every video renderer, and
+// stops as soon as the list is full.
+func (l *videoList) collect(node any) {
+	if l.full() {
+		return
+	}
+	switch n := node.(type) {
+	case []any:
+		for _, v := range n {
+			l.collect(v)
+		}
+	case map[string]any:
+		for _, k := range rendererKeys {
+			if r, ok := n[k]; ok {
+				l.add(parseVideoRenderer(r))
+			}
+		}
+		for _, k := range walkOrder {
+			if v, ok := n[k]; ok {
+				l.collect(v)
+			}
+		}
+		for k, v := range n {
+			if !slices.Contains(walkOrder, k) {
+				l.collect(v)
+			}
+		}
+	}
+}
+
+// extractVideosFromJSON lists the videos on a search or channel page.
+func extractVideosFromJSON(data []byte, limit int) ([]types.Video, error) {
+	if limit <= 0 {
+		return nil, errors.New("limit must be positive")
+	}
+	root, err := initialData(data)
+	if err != nil {
+		return nil, err
+	}
+	list := newVideoList(limit)
+	list.collect(root)
+	if len(list.videos) == 0 {
+		return nil, errors.New("no videos found")
+	}
+	return list.videos, nil
+}
+
+// searchFilterVideos and searchFilterVideosAlt are the filters that ask
+// YouTube's search for videos only; the second, double-encoded one sometimes
+// answers when the first lists too few.
+const (
+	searchFilterVideos    = "EgIQAQ%253D%253D"
+	searchFilterVideosAlt = "EgIQAQ%25253D%25253D"
+)
+
+// searchPage fetches one page of video search results.
+func searchPage(query, filter string, limit int) ([]types.Video, error) {
+	resp, err := httpClient.Get("https://www.youtube.com/results?search_query=" + url.QueryEscape(query) + "&sp=" + filter + "&hl=en&gl=" + Country())
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("YouTube returned %s", resp.Status)
+	}
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, err
 	}
+	return extractVideosFromJSON(body, limit)
+}
 
-	if progress != nil {
-		progress(1, 2+limit)
+// SearchYouTube lists up to limit videos for query, with their thumbnails
+// downloaded. progress, if set, is told how far along it is.
+func SearchYouTube(query string, limit int, progress func(current, total int)) ([]types.Video, error) {
+	report := func(current int) {
+		if progress != nil {
+			progress(current, 2+limit)
+		}
 	}
-
-	// Extract videos with early termination
-	videos, err := extractVideosFromJSON(body, limit)
+	report(0)
+	videos, err := searchPage(query, searchFilterVideos, limit)
 	if err != nil {
 		return nil, err
 	}
+	report(2)
 
-	if progress != nil {
-		progress(2, 2+limit)
-	}
-
-	// If we don't have enough videos, try one more strategy
+	// With too few, try the other filter and add what it finds that is new.
 	if len(videos) < limit {
-		altUrl := "https://www.youtube.com/results?search_query=" + urlQueryEscape(query) + "&sp=EgIQAQ%25253D%25253D&hl=en&gl=US"
-		altResp, err := httpClient.Get(altUrl)
-		if err == nil {
-			defer altResp.Body.Close()
-			altBody, err := io.ReadAll(altResp.Body)
-			if err == nil {
-				altVideos, err := extractVideosFromJSON(altBody, limit-len(videos))
-				if err == nil {
-					// Merge videos avoiding duplicates
-					existingURLs := make(map[string]bool)
-					for _, v := range videos {
-						existingURLs[v.URL] = true
-					}
-
-					for _, v := range altVideos {
-						if !existingURLs[v.URL] && len(videos) < limit {
-							videos = append(videos, v)
-							existingURLs[v.URL] = true
-						}
-					}
-				}
+		if more, err := searchPage(query, searchFilterVideosAlt, limit-len(videos)); err == nil {
+			list := newVideoList(limit)
+			for _, v := range append(videos, more...) {
+				list.add(v)
 			}
+			videos = list.videos
 		}
 	}
 
-	// Ensure we don't exceed limit
-	if len(videos) > limit {
-		videos = videos[:limit]
-	}
+	fetchThumbnails(videos, func(done int) { report(2 + done) })
+	CleanupHTTPConnections()
+	return videos, nil
+}
 
-	if progress != nil {
-		progress(2, 2+limit)
-	}
+// thumbnailWorkers bounds parallel downloads; playlists can hold thousands.
+const thumbnailWorkers = 16
 
-	// Load all thumbnails concurrently for faster loading
+// fetchThumbnails fills in ThumbnailPath, calling progress after each one.
+func fetchThumbnails(videos []types.Video, progress func(done int)) {
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	done := 0
+	slots := make(chan struct{}, thumbnailWorkers)
 
-	for i := 0; i < len(videos); i++ {
+	for i := range videos {
 		wg.Add(1)
+		slots <- struct{}{}
 		go func(i int) {
 			defer wg.Done()
+			defer func() { <-slots }()
 			thumbPath := cacheThumbnailOptimized(videos[i].Thumbnail)
 			if thumbPath == "" && videos[i].Thumbnail != "" {
 				thumbPath = tryFallbackThumbnails(videos[i].Thumbnail)
@@ -214,18 +204,12 @@ func SearchYouTube(query string, limit int, progress func(current, total int)) (
 			videos[i].ThumbnailPath = thumbPath
 
 			mu.Lock()
+			defer mu.Unlock()
 			done++
-			if progress != nil {
-				progress(2+done, 2+limit)
-			}
-			mu.Unlock()
+			progress(done)
 		}(i)
 	}
-
 	wg.Wait()
-	CleanupHTTPConnections()
-
-	return videos, nil
 }
 
 // Optimized fallback thumbnail function
@@ -253,7 +237,7 @@ func cacheThumbnailOptimized(url string) string {
 		return ""
 	}
 	hash := fmt.Sprintf("%x", md5.Sum([]byte(url)))
-	cacheDir := "/tmp/gophertube-thumbs"
+	cacheDir := filepath.Join(os.TempDir(), "gophertube-thumbs")
 	os.MkdirAll(cacheDir, 0o755)
 	thumbPath := filepath.Join(cacheDir, hash+".jpg")
 
@@ -302,7 +286,7 @@ func cacheThumbnailOptimized(url string) string {
 		}
 
 		tempPath := thumbPath + ".tmp"
-		if err := ioutil.WriteFile(tempPath, data, 0o644); err != nil {
+		if err := os.WriteFile(tempPath, data, 0o644); err != nil {
 			continue
 		}
 
@@ -324,10 +308,6 @@ func CleanupHTTPConnections() {
 	}
 }
 
-func urlQueryEscape(s string) string {
-	return strings.ReplaceAll(strings.ReplaceAll(s, " ", "+"), "#", "%23")
-}
-
 func parseVideoRenderer(vr interface{}) types.Video {
 	m, ok := vr.(map[string]interface{})
 	if !ok {
@@ -335,6 +315,9 @@ func parseVideoRenderer(vr interface{}) types.Video {
 	}
 	title := safeJQText(m, "title", "runs", 0, "text")
 	videoId := safeJQString(m, "videoId")
+	if videoId == "" {
+		return types.Video{}
+	}
 	url := "https://www.youtube.com/watch?v=" + videoId
 	channel := safeJQText(m, "longBylineText", "runs", 0, "text")
 	duration := safeJQString(m, "lengthText", "simpleText")
@@ -365,6 +348,8 @@ func parseVideoRenderer(vr interface{}) types.Video {
 		}
 	}
 
+	avatar := channelAvatar(m)
+
 	// Extract published/upload date as relative time
 	published := safeJQString(m, "publishedTimeText", "simpleText")
 
@@ -375,9 +360,57 @@ func parseVideoRenderer(vr interface{}) types.Video {
 		Duration:  duration,
 		Views:     views,
 		Thumbnail: thumb,
+		Avatar:    avatar,
+		ChannelID: channelID(m),
 		Published: published,
 	}
 }
+
+// avatarSize is the size part of a channel picture address: =s88-c-k...
+var avatarSize = regexp.MustCompile(`=s\d+-`)
+
+// channelID is the id of the uploader's channel, or "".
+func channelID(m map[string]interface{}) string {
+	for _, k := range []string{"longBylineText", "ownerText", "shortBylineText"} {
+		v := any(m[k])
+		for _, step := range []string{"runs", "0", "navigationEndpoint", "browseEndpoint", "browseId"} {
+			switch n := v.(type) {
+			case map[string]interface{}:
+				v = n[step]
+			case []interface{}:
+				if len(n) > 0 {
+					v = n[0]
+				}
+			}
+		}
+		if id, ok := v.(string); ok && strings.HasPrefix(id, "UC") {
+			return id
+		}
+	}
+	return ""
+}
+
+// channelAvatar returns the URL of the uploader's picture, asking for a larger
+// size than the tiny one search results use.
+func channelAvatar(m map[string]interface{}) string {
+	v := any(m)
+	for _, k := range []string{"channelThumbnailSupportedRenderers", "channelThumbnailWithLinkRenderer", "thumbnail"} {
+		obj, _ := v.(map[string]interface{})
+		v = obj[k]
+	}
+	obj, _ := v.(map[string]interface{})
+	arr, _ := obj["thumbnails"].([]interface{})
+	if len(arr) == 0 {
+		return ""
+	}
+	t, _ := arr[0].(map[string]interface{})
+	u, _ := t["url"].(string)
+	return avatarSize.ReplaceAllString(u, "=s800-")
+}
+
+// CacheImage downloads an image to the thumbnail cache and returns its path,
+// or "" if it could not be fetched.
+func CacheImage(url string) string { return cacheThumbnailOptimized(url) }
 
 func safeJQString(m map[string]interface{}, keys ...string) string {
 	cur := m

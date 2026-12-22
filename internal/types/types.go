@@ -8,6 +8,8 @@ type Video struct {
 	Views         string
 	URL           string
 	Thumbnail     string
+	Avatar        string // channel picture URL
+	ChannelID     string // the uploader's channel, "UC..."
 	ThumbnailPath string // local path for preview
 	Description   string
 	Published     string // relative published/upload date

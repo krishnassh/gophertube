@@ -60,18 +60,29 @@ echo "$version" | sudo tee "$version_file" >/dev/null
 
 echo "installed -> $out"
 
-man_src="man/gophertube.1"
+man_url="https://raw.githubusercontent.com/$repo/$version/man/gophertube.1"
 man_dest="/usr/share/man/man1/gophertube.1"
 
 echo "installing man page..."
 
-if [ -f "$man_src" ]; then
-  sudo install -Dm644 "$man_src" "$man_dest"
+if curl -fsSL -o "$tmp.1" "$man_url"; then
+  sudo install -Dm644 "$tmp.1" "$man_dest"
   sudo gzip -f "$man_dest"
   sudo mandb >/dev/null 2>&1 || true
-  echo "man page installed -> /usr/share/man/man1/gophertube.1.gz"
+  rm -f "$tmp.1"
+  echo "man page installed -> $man_dest.gz"
 else
-  echo "man page not found, skipping"
+  echo "could not download the man page, skipping"
+fi
+
+missing=""
+for dep in fzf chafa mpv yt-dlp; do
+  command -v "$dep" >/dev/null 2>&1 || missing="$missing $dep"
+done
+if [ -n "$missing" ]; then
+  echo
+  echo "warning: missing runtime dependencies:$missing"
+  echo "gophertube needs fzf, chafa, mpv and yt-dlp (ffmpeg is optional)."
 fi
 
 echo "done"

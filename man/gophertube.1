@@ -30,6 +30,9 @@ Seamless playback using the mpv media player
 .B Download videos with yt-dlp
 Select video quality and save to custom path
 .TP
+.B Playlists
+Search, watch, listen to, browse and download playlists
+.TP
 .B Downloads menu
 Browse and play downloaded videos
 .TP
@@ -77,19 +80,22 @@ Create ~/.config/gophertube/gophertube.toml:
 search_limit = 30
 quality = "1080p"
 downloads_path = "/home/$USER/Videos/GopherTube"
-theme = "Minimal"
+theme = "Slate"
+vp9 = true
 .fi
+.PP
+vp9 picks VP9 video where it is much smaller than h264, for quicker seeks; set it to false on machines that cannot decode VP9 in hardware.
 
 .SH REQUIREMENTS
 .TP
-.B Go 1.21+
+.B Go 1.26+
 Required for building from source
-.TP
-.B mpv
-Media player for video playback
 .TP
 .B fzf
 Fuzzy finder for interactive selection
+.TP
+.B mpv
+Media player for video playback
 .TP
 .B chafa
 Terminal image preview
@@ -139,6 +145,6 @@ Written by the GopherTube development team.
 Copyright © 2025 GopherTube contributors. This is free software; see the source for copying conditions. There is NO warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
 
 .SH SEE ALSO
-.BR mpv (1),
 .BR fzf (1),
+.BR mpv (1),
 .BR chafa (1) 

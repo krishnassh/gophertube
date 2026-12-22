@@ -86,3 +86,5 @@ downloads/
 
 # Man page installation artifacts
 *.1.gz 
+# nix build output
+/result

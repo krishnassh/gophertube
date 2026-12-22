@@ -1,4 +1,8 @@
 #!/bin/sh
+set -e
 LATEST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "dev")
-echo "Building GopherTube with version: $LATEST_TAG"
-go build -ldflags "-X gophertube/internal/app.version=$LATEST_TAG" -o gophertube main.go
+VERSION=${LATEST_TAG#v}
+echo "Building GopherTube with version: $VERSION"
+go build -trimpath \
+  -ldflags "-s -w -X github.com/krishnassh/gophertube/internal/cli.VERSION=$VERSION" \
+  -o gophertube .

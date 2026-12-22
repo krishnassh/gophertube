@@ -1,50 +1,66 @@
 {
-  description = "GopherTube Nix Flake";
+  description = "GopherTube - a minimal terminal YouTube client";
+
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    flake-parts.url = "github:hercules-ci/flake-parts";
     flake-utils.url = "github:numtide/flake-utils";
   };
-  outputs = inputs@{ nixpkgs, flake-parts, flake-utils, self, ... }:
-    flake-parts.lib.mkFlake { inherit inputs; } {
-      systems = flake-utils.lib.defaultSystems;
-      perSystem = { pkgs, ... }:
-        let
-          version = if self ? rev
-            then builtins.substring 0 8 self.rev
-            else self.lastModifiedDate or "unknown";
-          tag = if self ? tags
-            then self.tags
-            else "dev";
-          runtimeDeps = with pkgs; [ mpv yt-dlp ];
-          gophertubePkg = pkgs.buildGoModule {
-            pname = "gophertube";
-            version = tag;
-            src = pkgs.lib.cleanSource ./.;
-            vendorHash = "";
-            CGO_ENABLED = 0;
-            ldflags = [
-              "-s" "-w"
-              "-X gophertube/internal/app.version=${tag}"
-            ];
-            nativeBuildInputs = [ pkgs.makeWrapper ];
-            postInstall = ''
-              wrapProgram $out/bin/gophertube \
-                --prefix PATH : ${pkgs.lib.makeBinPath runtimeDeps}
-              mkdir -p $out/share/man/man1
-              cp $src/man/gophertube.1 $out/share/man/man1/
-              mkdir -p $out/config
-              cp $src/config/gophertube.toml $out/config/gophertube.toml.example
-            '';
-          };
-        in {
-          packages.default = gophertubePkg;
-          devShells.default = pkgs.mkShell {
-            buildInputs = [ pkgs.go ] ++ runtimeDeps;
-          };
-          apps.default = flake-utils.lib.mkApp {
-            drv = gophertubePkg;
+
+  outputs = { self, nixpkgs, flake-utils }:
+    flake-utils.lib.eachDefaultSystem (system:
+      let
+        pkgs = nixpkgs.legacyPackages.${system};
+
+        # Updated by the release workflow.
+        version = "3.0.3";
+
+        # Programs gophertube shells out to at runtime.
+        runtimeDeps = with pkgs; [ fzf chafa gawk mpv yt-dlp ffmpeg ];
+
+        gophertube = pkgs.buildGoModule {
+          pname = "gophertube";
+          inherit version;
+          src = pkgs.lib.cleanSource ./.;
+
+          # Updated by the release workflow.
+          vendorHash = "sha256-OR/Tpx3fcH00+D8oRdyrr4wFLFNgRpICTEqQe0G9dIs=";
+
+          env.CGO_ENABLED = "0";
+          ldflags = [
+            "-s"
+            "-w"
+            "-X github.com/krishnassh/gophertube/internal/cli.VERSION=${version}"
+          ];
+
+          nativeBuildInputs = [ pkgs.makeWrapper pkgs.installShellFiles ];
+
+          postInstall = ''
+            wrapProgram $out/bin/gophertube \
+              --prefix PATH : ${pkgs.lib.makeBinPath runtimeDeps}
+            installManPage man/gophertube.1
+            install -Dm644 config/gophertube.toml \
+              $out/share/doc/gophertube/gophertube.toml.example
+          '';
+
+          meta = {
+            description = "Minimal terminal YouTube client";
+            homepage = "https://github.com/KrishnaSSH/GopherTube";
+            license = pkgs.lib.licenses.gpl3Only;
+            mainProgram = "gophertube";
+            platforms = pkgs.lib.platforms.unix;
           };
         };
-    };
+      in
+      {
+        packages.default = gophertube;
+        packages.gophertube = gophertube;
+
+        apps.default = flake-utils.lib.mkApp { drv = gophertube; };
+
+        devShells.default = pkgs.mkShell {
+          packages = [ pkgs.go pkgs.gopls ] ++ runtimeDeps;
+        };
+
+        formatter = pkgs.nixpkgs-fmt;
+      });
 }

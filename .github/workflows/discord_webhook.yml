@@ -16,127 +16,98 @@ permissions:
 jobs:
   notify:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Install jq
-        run: sudo apt-get update && sudo apt-get install -y jq
-
       - name: Send Discord embed
+        # Event data goes through env vars, never straight into the script:
+        # commit messages and titles can contain quotes or shell syntax.
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          ACTOR: ${{ github.actor }}
+          BRANCH: ${{ github.ref_name }}
+          ACTION: ${{ github.event.action }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+          COMMIT_AUTHOR: ${{ github.event.head_commit.author.name }}
+          COMMIT_URL: ${{ github.event.head_commit.url }}
+          STARS: ${{ github.event.repository.stargazers_count }}
+          ISSUE_URL: ${{ github.event.issue.html_url }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_USER: ${{ github.event.issue.user.login }}
+          ISSUE_STATE: ${{ github.event.issue.state }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_USER: ${{ github.event.pull_request.user.login }}
+          PR_STATE: ${{ github.event.pull_request.state }}
         run: |
-          EVENT="${{ github.event_name }}"
-          REPO="${{ github.repository }}"
-          ACTOR="${{ github.actor }}"
-          BRANCH="${{ github.ref_name }}"
+          # Secrets are not available to pull requests from forks.
+          if [ -z "$WEBHOOK" ]; then
+            echo "DISCORD_WEBHOOK is not available; skipping."
+            exit 0
+          fi
 
           REPO_URL="https://github.com/$REPO"
-          TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-
           TITLE="GitHub Event"
           URL="$REPO_URL"
           DESC="Repository activity detected"
           FIELDS="[]"
 
-          if [ "$EVENT" = "push" ]; then
-            TITLE="New Push to $BRANCH"
-            URL="$REPO_URL/commits/$BRANCH"
-
-            COMMIT_MSG="${{ github.event.head_commit.message }}"
-            COMMIT_AUTHOR="${{ github.event.head_commit.author.name }}"
-            COMMIT_URL="${{ github.event.head_commit.url }}"
-
-            DESC="New commit pushed to branch $BRANCH"
-
-            FIELDS=$(jq -n \
-              --arg branch "$BRANCH" \
-              --arg actor "$ACTOR" \
-              --arg msg "$COMMIT_MSG" \
-              --arg author "$COMMIT_AUTHOR" \
-              --arg commit "$COMMIT_URL" \
-              '[
-                {name:"Branch", value:$branch, inline:true},
-                {name:"Pusher", value:$actor, inline:true},
-                {name:"Author", value:$author, inline:true},
-                {name:"Message", value:$msg, inline:false},
-                {name:"Commit", value:$commit, inline:false}
-              ]'
-            )
-
-          elif [ "$EVENT" = "watch" ]; then
-            ACTION="${{ github.event.action }}"
-
-            TITLE="Star Event"
-            URL="$REPO_URL"
-
-            if [ "$ACTION" = "started" ]; then
+          case "$EVENT" in
+            push)
+              TITLE="New Push to $BRANCH"
+              URL="$REPO_URL/commits/$BRANCH"
+              DESC="New commit pushed to branch $BRANCH"
+              FIELDS=$(jq -n \
+                --arg branch "$BRANCH" --arg actor "$ACTOR" \
+                --arg msg "${COMMIT_MSG:-(no message)}" \
+                --arg author "${COMMIT_AUTHOR:--}" --arg commit "${COMMIT_URL:-$URL}" \
+                '[
+                  {name:"Branch", value:$branch, inline:true},
+                  {name:"Pusher", value:$actor, inline:true},
+                  {name:"Author", value:$author, inline:true},
+                  {name:"Message", value:($msg[0:1000]), inline:false},
+                  {name:"Commit", value:$commit, inline:false}
+                ]')
+              ;;
+            watch)
+              TITLE="Star Event"
               DESC="$ACTOR starred $REPO"
-            else
-              DESC="$ACTOR watch event on $REPO"
-            fi
+              FIELDS=$(jq -n --arg actor "$ACTOR" --arg action "$ACTION" --arg stars "$STARS" \
+                '[
+                  {name:"User", value:$actor, inline:true},
+                  {name:"Action", value:$action, inline:true},
+                  {name:"Total Stars", value:$stars, inline:true}
+                ]')
+              ;;
+            fork)
+              TITLE="New Fork"
+              DESC="$ACTOR forked $REPO"
+              ;;
+            issues)
+              TITLE="Issue Activity"
+              URL="$ISSUE_URL"
+              DESC="$ISSUE_TITLE"
+              FIELDS=$(jq -n --arg user "$ISSUE_USER" --arg state "$ISSUE_STATE" \
+                '[{name:"User", value:$user, inline:true}, {name:"State", value:$state, inline:true}]')
+              ;;
+            pull_request)
+              TITLE="Pull Request Activity"
+              URL="$PR_URL"
+              DESC="$PR_TITLE"
+              FIELDS=$(jq -n --arg user "$PR_USER" --arg state "$PR_STATE" \
+                '[{name:"User", value:$user, inline:true}, {name:"State", value:$state, inline:true}]')
+              ;;
+          esac
 
-            FIELDS=$(jq -n \
-              --arg actor "$ACTOR" \
-              --arg action "$ACTION" \
-              --arg stars "${{ github.event.repository.stargazers_count }}" \
-              '[
-                {name:"User", value:$actor, inline:true},
-                {name:"Action", value:$action, inline:true},
-                {name:"Total Stars", value:$stars, inline:true}
-              ]'
-            )
+          PAYLOAD=$(jq -n \
+            --arg title "$TITLE" --arg desc "$DESC" --arg url "$URL" \
+            --argjson fields "$FIELDS" --arg timestamp "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '{embeds: [{
+              title: ($title[0:250]), description: ($desc[0:2000]), url: $url,
+              color: 5814783, fields: $fields,
+              footer: {text: "GitHub Activity"}, timestamp: $timestamp
+            }]}')
 
-          elif [ "$EVENT" = "fork" ]; then
-            TITLE="New Fork"
-            DESC="$ACTOR forked $REPO"
-            URL="$REPO_URL"
-
-          elif [ "$EVENT" = "issues" ]; then
-            TITLE="Issue Activity"
-            URL="${{ github.event.issue.html_url }}"
-            DESC="${{ github.event.issue.title }}"
-
-            FIELDS=$(jq -n \
-              --arg user "${{ github.event.issue.user.login }}" \
-              --arg state "${{ github.event.issue.state }}" \
-              '[
-                {name:"User", value:$user, inline:true},
-                {name:"State", value:$state, inline:true}
-              ]'
-            )
-
-          elif [ "$EVENT" = "pull_request" ]; then
-            TITLE="Pull Request Activity"
-            URL="${{ github.event.pull_request.html_url }}"
-            DESC="${{ github.event.pull_request.title }}"
-
-            FIELDS=$(jq -n \
-              --arg user "${{ github.event.pull_request.user.login }}" \
-              --arg state "${{ github.event.pull_request.state }}" \
-              '[
-                {name:"User", value:$user, inline:true},
-                {name:"State", value:$state, inline:true}
-              ]'
-            )
-          fi
-
-          jq -n \
-            --arg title "$TITLE" \
-            --arg desc "$DESC" \
-            --arg url "$URL" \
-            --argjson fields "$FIELDS" \
-            --arg timestamp "$TIMESTAMP" \
-            '{
-              embeds: [
-                {
-                  title: $title,
-                  description: $desc,
-                  url: $url,
-                  color: 5814783,
-                  fields: $fields,
-                  footer: { text: "GitHub Activity" },
-                  timestamp: $timestamp
-                }
-              ]
-            }' | curl -H "Content-Type: application/json" \
-              -X POST \
-              -d @- \
-              ${{ secrets.DISCORD_WEBHOOK }}
+          # A notification problem should never turn the build red.
+          curl -fsS -H "Content-Type: application/json" -X POST -d "$PAYLOAD" "$WEBHOOK" \
+            || echo "::warning::Discord notification failed"
