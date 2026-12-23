@@ -44,3 +44,28 @@ func TestSixelPictureFitsItsBlock(t *testing.T) {
 		t.Error("the picture should be carried by the last row only")
 	}
 }
+
+func TestSixelEnv(t *testing.T) {
+	tests := []struct {
+		name, term, termProgram, konsoleVersion string
+		want                                    bool
+	}{
+		{"foot", "foot", "", "", true},
+		{"foot-extra", "foot-extra", "", "", true},
+		{"mlterm", "mlterm", "", "", true},
+		{"WezTerm", "xterm-256color", "WezTerm", "", true},
+		{"Konsole 24.02", "xterm-256color", "", "240200", true},
+		{"Konsole 25.12", "xterm-256color", "", "251203", true},
+		{"Konsole 24.01", "xterm-256color", "", "240100", false},
+		{"Konsole invalid", "xterm-256color", "", "dev", false},
+		{"other terminal", "xterm-256color", "", "", false},
+		{"other TERM_PROGRAM", "xterm-256color", "iTerm.app", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := sixelEnv(tt.term, tt.termProgram, tt.konsoleVersion); got != tt.want {
+				t.Errorf("sixelEnv(%q, %q, %q) = %v, want %v", tt.term, tt.termProgram, tt.konsoleVersion, got, tt.want)
+			}
+		})
+	}
+}

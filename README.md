@@ -113,7 +113,7 @@ https://github.com/user-attachments/assets/30ca9248-863f-4e79-805f-53152aa992c0
 - [ffmpeg](https://ffmpeg.org/) (optional, merges video and audio when downloading)
 - [cava](https://github.com/karlstav/cava) (optional, sound bars while playing; nothing shows if it is missing)
 
-Terminals that support sixel (foot, WezTerm, mlterm) show thumbnails as sharp pictures. Other terminals get a text rendering through chafa.
+Terminals that support sixel (foot, WezTerm, mlterm, Konsole 24.02+) show thumbnails as sharp pictures. Other terminals get a text rendering through chafa.
 
 ---
 

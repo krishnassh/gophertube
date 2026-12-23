@@ -7,6 +7,7 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/mattn/go-sixel"
@@ -20,11 +21,21 @@ func sixelTerminal() (cellW, cellH int, ok bool) {
 	if os.Getenv("TMUX") != "" || os.Getenv("GOPHERTUBE_NO_SIXEL") != "" {
 		return 0, 0, false
 	}
-	term := os.Getenv("TERM")
-	if !strings.HasPrefix(term, "foot") && os.Getenv("TERM_PROGRAM") != "WezTerm" && !strings.HasPrefix(term, "mlterm") {
+	if !sixelEnv(os.Getenv("TERM"), os.Getenv("TERM_PROGRAM"), os.Getenv("KONSOLE_VERSION")) {
 		return 0, 0, false
 	}
 	return cellSize(os.Stdout)
+}
+
+// sixelEnv reports whether the terminal is known to draw sixel pictures.
+// Konsole sets KONSOLE_VERSION to a release number like 240200 for 24.02,
+// the first release with sixel support.
+func sixelEnv(term, termProgram, konsoleVersion string) bool {
+	if strings.HasPrefix(term, "foot") || strings.HasPrefix(term, "mlterm") || termProgram == "WezTerm" {
+		return true
+	}
+	kv, err := strconv.Atoi(konsoleVersion)
+	return err == nil && kv >= 240200
 }
 
 // sixelPicture draws the image at path as a picture that fits in cols by rows
