@@ -1,0 +1,28 @@
+name: release notes
+
+# Rewrites the notes of a release that already exists. New releases get theirs
+# from the release workflow; this is for tags made before that, or to redo one.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag, e.g. v3.0.2"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: set the notes
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          scripts/release-notes.sh "$TAG" | tee release-notes.md
+          gh release edit "$TAG" --notes-file release-notes.md

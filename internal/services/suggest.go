@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -15,7 +16,7 @@ func Suggestions(query string) ([]string, error) {
 	if query == "" {
 		return nil, nil
 	}
-	resp, err := suggestClient.Get("https://suggestqueries-clients6.youtube.com/complete/search?client=youtube&hl=en&gl=us&gs_ri=youtube&ds=yt&xhr=t&q=" + url.QueryEscape(query))
+	resp, err := suggestClient.Get("https://suggestqueries-clients6.youtube.com/complete/search?client=youtube&hl=en&gl=" + strings.ToLower(Country()) + "&gs_ri=youtube&ds=yt&xhr=t&q=" + url.QueryEscape(query))
 	if err != nil {
 		return nil, err
 	}

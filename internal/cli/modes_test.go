@@ -28,3 +28,13 @@ func TestSanitizeFilenameLength(t *testing.T) {
 		t.Errorf("len=%d valid=%v", len(got), utf8.ValidString(got))
 	}
 }
+
+func TestYtdlRequest(t *testing.T) {
+	format, link := ytdlRequest([]string{"--fs", "--ytdl-format=bestaudio", "https://youtu.be/a", "https://youtu.be/b"})
+	if format != "bestaudio" || link != "https://youtu.be/a" {
+		t.Errorf("got %q, %q", format, link)
+	}
+	if _, link := ytdlRequest([]string{"/tmp/a.mp4"}); link != "" {
+		t.Errorf("a file is not a link: %q", link)
+	}
+}

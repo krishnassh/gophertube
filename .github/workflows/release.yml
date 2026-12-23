@@ -72,6 +72,13 @@ jobs:
     permissions:
       contents: write
     steps:
+      # The notes are made from the commits since the previous tag, so this
+      # needs the whole history and every tag.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: write release notes
+        run: scripts/release-notes.sh "$GITHUB_REF_NAME" | tee release-notes.md
       - name: download all artifacts
         uses: actions/download-artifact@v4
         with:
@@ -85,6 +92,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
+          body_path: release-notes.md
           files: |
             final/*
         env:

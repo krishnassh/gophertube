@@ -25,7 +25,7 @@ func SearchPlaylists(query string, limit int, progress func(current, total int))
 		}
 	}
 	report(0, 1+limit)
-	resp, err := httpClient.Get("https://www.youtube.com/results?search_query=" + url.QueryEscape(query) + "&sp=EgIQAw%253D%253D&hl=en&gl=US")
+	resp, err := httpClient.Get("https://www.youtube.com/results?search_query=" + url.QueryEscape(query) + "&sp=EgIQAw%253D%253D&hl=en&gl=" + Country())
 	if err != nil {
 		return nil, err
 	}
@@ -104,50 +104,23 @@ func (l lockup) video() types.Video {
 }
 
 func extractPlaylistsFromJSON(data []byte, limit int) ([]types.Video, error) {
-	start := bytes.Index(data, ytInitialDataMarker)
-	if start < 0 {
-		return nil, errors.New("ytInitialData not found")
-	}
-	var root any
-	if err := json.NewDecoder(bytes.NewReader(data[start+len(ytInitialDataMarker):])).Decode(&root); err != nil {
+	root, err := initialData(data)
+	if err != nil {
 		return nil, err
 	}
-
-	var lists []types.Video
-	seen := map[string]bool{}
-	var walk func(any)
-	walk = func(node any) {
-		switch n := node.(type) {
-		case []any: // arrays keep YouTube's ranking
-			for _, v := range n {
-				walk(v)
-			}
-		case map[string]any:
-			if raw, ok := n["lockupViewModel"]; ok {
-				var l lockup
-				b, err := json.Marshal(raw)
-				// "RD" ids are endless auto-generated mixes, not playlists.
-				if err != nil || json.Unmarshal(b, &l) != nil || l.ContentType != "LOCKUP_CONTENT_TYPE_PLAYLIST" ||
-					l.ContentID == "" || strings.HasPrefix(l.ContentID, "RD") || seen[l.ContentID] {
-					return
-				}
-				if v := l.video(); v.Title != "" && len(lists) < limit {
-					seen[l.ContentID] = true
-					lists = append(lists, v)
-				}
-				return
-			}
-			for _, v := range n {
-				walk(v)
-			}
+	list := newVideoList(limit)
+	walkLockups(root, func(raw any) bool {
+		var l lockup
+		// "RD" ids are endless auto-generated mixes, not playlists.
+		if decodeLockup(raw, &l) && l.ContentType == "LOCKUP_CONTENT_TYPE_PLAYLIST" && !strings.HasPrefix(l.ContentID, "RD") {
+			list.add(l.video())
 		}
-	}
-	walk(root)
-
-	if len(lists) == 0 {
+		return !list.full()
+	})
+	if len(list.videos) == 0 {
 		return nil, errors.New("no playlists found")
 	}
-	return lists, nil
+	return list.videos, nil
 }
 
 // PlaylistVideos lists every playable video in a playlist, using yt-dlp.

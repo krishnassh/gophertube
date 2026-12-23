@@ -20,7 +20,7 @@ func TestProxyEnvironment(t *testing.T) {
 		return
 	case "thumbnail":
 		// A unique URL so a thumbnail cached by an earlier run is not reused.
-		cacheThumbnailOptimized("https://i.ytimg.com/vi/" + os.Getenv("GOPHERTUBE_PROXY_THUMB") + "/default.jpg")
+		cacheThumbnail(t.Context(), "https://i.ytimg.com/vi/"+os.Getenv("GOPHERTUBE_PROXY_THUMB")+"/default.jpg")
 		return
 	}
 

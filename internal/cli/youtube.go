@@ -3,20 +3,23 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"strconv"
-	"strings"
-
 	"github.com/krishnassh/gophertube/internal/services"
 	"github.com/krishnassh/gophertube/internal/types"
+	"slices"
+	"strconv"
+	"strings"
 )
 
-// searchVideos runs a search on its own full-screen progress view.
-func searchVideos(query string, limit int) ([]types.Video, error) {
-	defer enterScreen()()
-	defer quietInput()()
-	return services.SearchYouTube(query, limit, func(current, total int) {
-		printProgress("Searching", current, total)
+// searchVideos runs a search on its own progress screen.
+func searchVideos(query string, limit int) (videos []types.Video, err error) {
+	err = withProgress("Searching for "+query, func(report progress) error {
+		var e error
+		videos, e = services.SearchYouTube(query, limit, func(current, total int) {
+			report("Searching", current, total)
+		})
+		return e
 	})
+	return videos, err
 }
 
 // videoRows renders videos as tab-separated fzf rows:
@@ -66,7 +69,8 @@ func (a *app) pickVideo(videos []types.Video, cursor int, more func(limit int) (
 		if more != nil {
 			expect = []string{"tab"}
 		}
-		res, err := runFzf(fzfOpts{Input: videoRows(videos), Args: args, Expect: expect, PrintQuery: true})
+		res, err := runFzf(fzfOpts{Input: videoRows(videos), Args: args, Expect: expect, PrintQuery: true, Env: previewColours(),
+			OnFocus: func(i int) { a.prefetch(videos, i) }})
 		if err != nil {
 			return videos, -1, err
 		}
@@ -99,6 +103,15 @@ func (a *app) pickVideo(videos []types.Video, cursor int, more func(limit int) (
 		default:
 			videos, cursor = found, picked
 		}
+	}
+}
+
+// prefetch looks up the video at i and the next two ahead of time, so playing
+// one needs no waiting.
+func (a *app) prefetch(videos []types.Video, i int) {
+	format := qualityFormat(a.quality())
+	for j := i; j < len(videos) && j < i+3; j++ {
+		services.Prefetch(videos[j].URL, format)
 	}
 }
 
@@ -169,9 +182,13 @@ func (a *app) searchScreen(title string, search searcher, act func(types.Video) 
 // from a playlist, is the playlist from v onwards.
 func (a *app) videoActions(v types.Video, rest []types.Video) error {
 	actions := []string{"Watch", "Download", "Listen"}
+	if v.ChannelID != "" {
+		actions = append(actions, "Open channel")
+	}
 	if len(rest) > 1 {
 		actions = append(actions, "Watch from here")
 	}
+	a.prefetch([]types.Video{v}, 0) // already stored if the picker rested on it
 	action, err := pick("Action", actions, "")
 	if err != nil {
 		return err
@@ -185,17 +202,70 @@ func (a *app) videoActions(v types.Video, rest []types.Video) error {
 		return a.download(v, q)
 	case "Listen":
 		return a.listen(v)
+	case "Open channel":
+		return a.channelScreen(v)
 	case "Watch from here":
+		if _, err := a.pickQuality(); err != nil {
+			return err
+		}
 		urls := make([]string, len(rest)-1)
 		for i, next := range rest[1:] {
 			urls[i] = next.URL
 		}
 		return a.watch(v, urls...)
 	default:
+		if _, err := a.pickQuality(); err != nil {
+			return err
+		}
 		return a.watch(v)
 	}
 }
 
+// pickQuality asks for a quality, starting on the last one chosen, and
+// remembers the answer for next time.
 func (a *app) pickQuality() (string, error) {
-	return pick("Quality", []string{"1080p", "720p", "480p", "360p", "Audio"}, a.quality())
+	q, err := pick("Quality", slices.Concat(qualityHeights, []string{"Audio"}), a.quality())
+	if err != nil {
+		return "", err
+	}
+	if q != a.quality() {
+		if err := a.cmd.Set(FlagQuality, q); err == nil {
+			_ = SaveConfig(a.cmd) // a failed save only means asking again next time
+		}
+	}
+	return q, nil
+}
+
+// channelScreen lists the channel v is from and lets the user pick from it.
+func (a *app) channelScreen(from types.Video) error {
+	var videos []types.Video
+	err := withProgress("Opening "+from.Author, func(report progress) error {
+		var err error
+		videos, err = services.ChannelVideos(from.ChannelID, from.Author, a.searchLimit(), func(current, total int) {
+			report("Loading", current, total)
+		})
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	cursor := 0
+	for {
+		var idx int
+		videos, idx, err = a.pickVideo(videos, cursor, nil)
+		if err != nil {
+			return err // errBack returns to the video it came from
+		}
+		cursor = idx
+		// The channel is already open, so its videos don't offer it again.
+		v := videos[idx]
+		v.ChannelID = ""
+		if err := a.videoActions(v, nil); errors.Is(err, errQuit) {
+			return err
+		} else if err != nil && !errors.Is(err, errBack) {
+			if err := showError(err); err != nil {
+				return err
+			}
+		}
+	}
 }

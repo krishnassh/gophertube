@@ -20,10 +20,24 @@ const (
 	FlagDownloadsPath = "downloads-path"
 	FlagTheme         = "theme"
 	FlagFullscreen    = "fullscreen"
+	FlagVP9           = "vp9"
+	FlagCountry       = "country"
+	FlagCava          = "cava"
 
-	defaultConfigPath    = "$HOME/.config/gophertube/gophertube.toml"
+	defaultConfigPath    = "$XDG_CONFIG_HOME/gophertube/gophertube.toml"
 	defaultDownloadsPath = "$HOME/Videos/GopherTube"
 )
+
+// configPath is $XDG_CONFIG_HOME/gophertube/gophertube.toml, or
+// $HOME/.config/... when XDG_CONFIG_HOME is unset or not absolute (the
+// XDG spec says relative values must be ignored).
+func configPath() string {
+	dir := os.Getenv("XDG_CONFIG_HOME")
+	if !filepath.IsAbs(dir) {
+		dir = os.ExpandEnv("$HOME/.config")
+	}
+	return filepath.Join(dir, "gophertube", "gophertube.toml")
+}
 
 var errQualityFormat = errors.New("invalid format for quality provided")
 
@@ -35,7 +49,7 @@ func Flags() []cli.Flag {
 			Name:        FlagConfig,
 			Aliases:     []string{"c"},
 			Sources:     cli.EnvVars("GOPHERTUBE_CONFIG"),
-			Value:       os.ExpandEnv(defaultConfigPath),
+			Value:       configPath(),
 			DefaultText: defaultConfigPath,
 			Destination: &confPath,
 			TakesFile:   true,
@@ -64,7 +78,7 @@ func Flags() []cli.Flag {
 			Sources: cli.NewValueSourceChain(
 				toml.TOML("quality", altsrc.NewStringPtrSourcer(&confPath)),
 			),
-			Value:     "720p",
+			Value:     "1080p",
 			Validator: IsValidQualityFmt,
 		},
 		&cli.StringFlag{
@@ -79,6 +93,27 @@ func Flags() []cli.Flag {
 			Name: FlagFullscreen,
 			Sources: cli.NewValueSourceChain(
 				toml.TOML("fullscreen", altsrc.NewStringPtrSourcer(&confPath)),
+			),
+			Value: true,
+		},
+		&cli.BoolFlag{
+			Name: FlagVP9,
+			Sources: cli.NewValueSourceChain(
+				toml.TOML("vp9", altsrc.NewStringPtrSourcer(&confPath)),
+			),
+			Value: true,
+		},
+		&cli.StringFlag{
+			Name: FlagCountry,
+			Sources: cli.NewValueSourceChain(
+				toml.TOML("country", altsrc.NewStringPtrSourcer(&confPath)),
+			),
+			Value: "US",
+		},
+		&cli.BoolFlag{
+			Name: FlagCava,
+			Sources: cli.NewValueSourceChain(
+				toml.TOML("cava", altsrc.NewStringPtrSourcer(&confPath)),
 			),
 			Value: true,
 		},
@@ -108,6 +143,9 @@ type GopherTubeConfig struct {
 	DownloadsPath string `toml:"downloads_path"`
 	Theme         string `toml:"theme"`
 	Fullscreen    bool   `toml:"fullscreen"`
+	VP9           bool   `toml:"vp9"`
+	Country       string `toml:"country"`
+	Cava          bool   `toml:"cava"`
 }
 
 func SaveConfig(cmd *cli.Command) error {
@@ -126,6 +164,9 @@ func SaveConfig(cmd *cli.Command) error {
 		DownloadsPath: cmd.String(FlagDownloadsPath),
 		Theme:         CurrentThemeName(),
 		Fullscreen:    cmd.Bool(FlagFullscreen),
+		VP9:           cmd.Bool(FlagVP9),
+		Country:       cmd.String(FlagCountry),
+		Cava:          cmd.Bool(FlagCava),
 	}
 
 	f, err := os.Create(confPath)

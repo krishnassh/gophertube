@@ -15,6 +15,9 @@ func (a *app) searchLimit() int      { return int(a.cmd.Int(FlagSearchLimit)) }
 func (a *app) quality() string       { return a.cmd.String(FlagQuality) }
 func (a *app) downloadsPath() string { return a.cmd.String(FlagDownloadsPath) }
 func (a *app) fullscreen() bool      { return a.cmd.Bool(FlagFullscreen) }
+func (a *app) country() string       { return a.cmd.String(FlagCountry) }
+func (a *app) cava() bool            { return a.cmd.Bool(FlagCava) }
+func (a *app) vp9() bool             { return a.cmd.Bool(FlagVP9) }
 
 // run shows the main menu and dispatches to the chosen screen until the user
 // quits. A screen returning nil or errBack goes back to the menu, errQuit
@@ -29,7 +32,7 @@ func (a *app) run() error {
 	menu := []string{"Search YouTube", "Search Playlists", "Search Downloads", "Settings", "Quit"}
 
 	for {
-		choice, err := pick("Select mode", menu, "")
+		choice, err := pickBanner("Select mode", menu)
 		if err != nil {
 			if errors.Is(err, errBack) || errors.Is(err, errQuit) {
 				return nil

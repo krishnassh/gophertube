@@ -4,6 +4,7 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
+	"github.com/krishnassh/gophertube/internal/services"
 
 	"github.com/urfave/cli/v3"
 )
@@ -39,10 +40,12 @@ func New() cli.Command {
 // Action is the equivalent of main except that all flags/configs
 // have already been parsed and sanitized by the cli package.
 func Action(_ context.Context, cmd *cli.Command) error {
-	if err := requireTools("fzf", "chafa"); err != nil {
-		return fmt.Errorf("%w (both are required)", err)
+	if err := requireTools("fzf", "chafa", "mpv"); err != nil {
+		return fmt.Errorf("%w (all are required)", err)
 	}
 	ApplyTheme(cmd.String(FlagTheme))
-	guardTerminal()
+	services.PreferVP9.Store(cmd.Bool(FlagVP9))
+	services.SetCountry(cmd.String(FlagCountry))
+	showCava.Store(cmd.Bool(FlagCava))
 	return (&app{cmd: cmd}).run()
 }

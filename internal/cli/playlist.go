@@ -11,24 +11,29 @@ import (
 	"github.com/krishnassh/gophertube/internal/types"
 )
 
-func searchPlaylists(query string, limit int) ([]types.Video, error) {
-	defer enterScreen()()
-	defer quietInput()()
-	return services.SearchPlaylists(query, limit, func(current, total int) {
-		printProgress("Searching", current, total)
+func searchPlaylists(query string, limit int) (found []types.Video, err error) {
+	err = withProgress("Searching playlists for "+query, func(report progress) error {
+		var e error
+		found, e = services.SearchPlaylists(query, limit, func(current, total int) {
+			report("Searching", current, total)
+		})
+		return e
 	})
+	return found, err
 }
 
-func loadPlaylist(p types.Video) ([]types.Video, error) {
+func loadPlaylist(p types.Video) (videos []types.Video, err error) {
 	if err := requireTools("yt-dlp"); err != nil {
 		return nil, err
 	}
-	defer enterScreen()()
-	defer quietInput()()
-	fmt.Print("\033[1;4H" + S.Accent.MaxWidth(dialogWidth).Render(cleanField("Loading "+p.Title)))
-	return services.PlaylistVideos(p.URL, func(current, total int) {
-		printProgress("Loading", current, total)
+	err = withProgress("Loading "+p.Title, func(report progress) error {
+		var e error
+		videos, e = services.PlaylistVideos(p.URL, func(current, total int) {
+			report("Loading", current, total)
+		})
+		return e
 	})
+	return videos, err
 }
 
 // playlistActions asks what to do with the playlist p and does it.
@@ -98,7 +103,7 @@ func (a *app) downloadPlaylist(p types.Video, quality string) error {
 	if err != nil {
 		// yt-dlp carries on past unavailable videos but still exits non-zero.
 		if files, _ := downloadedFiles(dir); len(files) > 0 {
-			return dialog("Download", S.Danger, "Some videos could not be downloaded.\nSaved the rest to: "+dir+"\n\n"+describe(err)+warning)
+			return dialog("Download", S.Warning, "Some videos could not be downloaded.\nSaved the rest to: "+dir+"\n\n"+describe(err)+warning)
 		}
 		return err
 	}

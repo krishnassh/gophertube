@@ -1,6 +1,11 @@
 package cli
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+
+	"github.com/charmbracelet/lipgloss"
+)
 
 // fzf passes Kitty graphics through without advancing its text cursor. With
 // --polite=on, Chafa emits the image on its own line without cursor controls.
@@ -23,17 +28,36 @@ echo`
 
 // searchPreviewScript renders the thumbnail with chafa, then the metadata below.
 // Fields (tab-delimited rows): 1 idx, 2 title, 3 thumb, 4 duration,
-// 5 author, 6 views, 7 published. fzf shell-quotes every placeholder.
+// 5 author, 6 views, 7 published. fzf shell-quotes every placeholder. The
+// arguments are thumbnail, title, channel, duration, published and views; the
+// theme's colours come in the GT_* variables, see previewColours.
 const searchPreviewScript = `thumb="$1"
 h=$((FZF_PREVIEW_LINES - 5))
 ` + thumbnailScript + `
-printf '%s\n' "$2"
-printf '%s\n' "$3"
-info="$4"
-for part in "$5" "$6"; do
-  if [ -n "$part" ]; then info="${info:+$info · }$part"; fi
-done
+printf '%s%s%s\n' "$GT_TITLE" "$2" "$GT_RESET"
+printf '%s%s%s\n' "$GT_CHANNEL" "$3" "$GT_RESET"
+info=""
+[ -n "$4" ] && info="$GT_DURATION$4$GT_RESET"
+[ -n "$5" ] && info="${info:+$info · }$GT_DATE$5$GT_RESET"
+[ -n "$6" ] && info="${info:+$info · }$GT_VIEWS$6$GT_RESET"
 printf '%s\n' "$info"`
+
+// escape returns the ANSI sequence for the colour c.
+func escape(c lipgloss.Color) string {
+	var r, g, b int
+	fmt.Sscanf(string(c), "#%02x%02x%02x", &r, &g, &b)
+	return fmt.Sprintf("\x1b[38;2;%d;%d;%dm", r, g, b)
+}
+
+// previewColours is the environment that colours the preview from the theme.
+func previewColours() []string {
+	t := currentTheme
+	return []string{
+		"GT_TITLE=\x1b[1m" + escape(t.Text), "GT_CHANNEL=" + escape(t.Secondary),
+		"GT_DURATION=" + escape(t.Warning), "GT_VIEWS=" + escape(t.Success),
+		"GT_DATE=" + escape(t.Subtext), "GT_RESET=\x1b[0m",
+	}
+}
 
 func searchPreviewCmd() string {
 	return "sh -c '" + strings.ReplaceAll(searchPreviewScript, "'", `'\''`) + "' sh {3} {2} {5} {4} {7} {6}"
