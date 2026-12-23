@@ -6,13 +6,7 @@ gophertube \- Terminal YouTube client for searching and watching videos
 .SH SYNOPSIS
 .B gophertube
 [
-.B \-h
-|
-.B \-\-help
-|
-.B \-v
-|
-.B \-\-version
+.I options
 ]
 
 .SH DESCRIPTION
@@ -62,9 +56,42 @@ Esc	Go back / Quit
 Start the app:
 .B ./gophertube
 .PP
-Type a search and press Enter. Use / to move, Enter to play, Tab to load more, Esc to go back. Thumbnails and video info are shown in the preview. mpv opens to play the selected video. Use the downloads menu to browse and play downloaded videos with thumbnail preview.
+Type a search and press Enter. Use the Up/Down arrow keys to move, Enter to play, Tab to load more, Esc to go back. Thumbnails and video info are shown in the preview. mpv opens to play the selected video. Use the downloads menu to browse and play downloaded videos with thumbnail preview.
 
 .SH OPTIONS
+.TP
+.B -c, --config <path>
+Read settings from <path> instead of
+$XDG_CONFIG_HOME/gophertube/gophertube.toml, or
+$HOME/.config/gophertube/gophertube.toml when XDG_CONFIG_HOME is unset or
+relative. Also settable with GOPHERTUBE_CONFIG.
+.TP
+.B -d, --downloads-path <path>
+Directory the downloads menu saves to (default $HOME/Videos/GopherTube)
+.TP
+.B -l, --search-limit <n>
+Results fetched per page and per load more (default 30)
+.TP
+.B -q, --quality <quality>
+Preferred quality as "<height>p", for example 720p, 1080p or 2160p
+(default 1080p)
+.TP
+.B -t, --theme <name>
+Theme to use (default Slate)
+.TP
+.B --fullscreen
+Start mpv full screen (default true; pass --fullscreen=false for a window)
+.TP
+.B --vp9
+Prefer VP9 video where it is much smaller than h264 (default true; pass
+--vp9=false on machines that cannot decode VP9 in hardware)
+.TP
+.B --country <code>
+Two-letter region for search results and availability (default US)
+.TP
+.B --cava
+Draw cava sound bars while a video plays; nothing is drawn when cava is not
+installed (default true)
 .TP
 .B -h, --help
 Show help message and exit
