@@ -29,6 +29,7 @@ var ytInitialDataMarker = []byte("var ytInitialData = ")
 var httpClient = &http.Client{
 	Timeout: 10 * time.Second,
 	Transport: &http.Transport{
+		Proxy:               http.ProxyFromEnvironment,
 		MaxIdleConns:        100,
 		MaxIdleConnsPerHost: 10,
 		IdleConnTimeout:     90 * time.Second,
@@ -197,6 +198,7 @@ var (
 // thumbnailClient is shared by every thumbnail download, so they reuse one
 // connection instead of each opening, and leaking, their own.
 var thumbnailClient = &http.Client{Transport: &http.Transport{
+	Proxy:               http.ProxyFromEnvironment,
 	DialContext:         (&net.Dialer{Timeout: 3 * time.Second, KeepAlive: 30 * time.Second, FallbackDelay: 20 * time.Millisecond}).DialContext,
 	TLSHandshakeTimeout: 3 * time.Second,
 	ForceAttemptHTTP2:   true,
