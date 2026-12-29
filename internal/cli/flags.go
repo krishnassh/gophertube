@@ -18,6 +18,7 @@ const (
 	FlagSearchLimit   = "search-limit"
 	FlagConfig        = "config"
 	FlagDownloadsPath = "downloads-path"
+	FlagDownloadName  = "download-name"
 	FlagTheme         = "theme"
 	FlagFullscreen    = "fullscreen"
 	FlagVP9           = "vp9"
@@ -63,6 +64,13 @@ func Flags() []cli.Flag {
 			),
 			Value:       os.ExpandEnv(defaultDownloadsPath),
 			DefaultText: defaultDownloadsPath,
+		},
+		&cli.StringFlag{
+			Name:  FlagDownloadName,
+			Usage: "yt-dlp filename template without extension",
+			Sources: cli.NewValueSourceChain(
+				toml.TOML("download_name", altsrc.NewStringPtrSourcer(&confPath)),
+			),
 		},
 		&cli.IntFlag{
 			Name:    FlagSearchLimit,
@@ -141,6 +149,7 @@ type GopherTubeConfig struct {
 	SearchLimit   int    `toml:"search_limit"`
 	Quality       string `toml:"quality"`
 	DownloadsPath string `toml:"downloads_path"`
+	DownloadName  string `toml:"download_name,omitempty"`
 	Theme         string `toml:"theme"`
 	Fullscreen    bool   `toml:"fullscreen"`
 	VP9           bool   `toml:"vp9"`
@@ -162,6 +171,7 @@ func SaveConfig(cmd *cli.Command) error {
 		SearchLimit:   int(cmd.Int(FlagSearchLimit)),
 		Quality:       cmd.String(FlagQuality),
 		DownloadsPath: cmd.String(FlagDownloadsPath),
+		DownloadName:  cmd.String(FlagDownloadName),
 		Theme:         CurrentThemeName(),
 		Fullscreen:    cmd.Bool(FlagFullscreen),
 		VP9:           cmd.Bool(FlagVP9),

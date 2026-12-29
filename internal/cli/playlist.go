@@ -96,7 +96,7 @@ func (a *app) downloadPlaylist(p types.Video, quality string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	args, warning := downloadArgs(dir, "%(playlist_index)03d-%(title).150B", quality)
+	args, warning := downloadArgs(dir, downloadName(p, a.cmd.String(FlagDownloadName), true), quality)
 	args = append(args, "--yes-playlist", "--no-write-playlist-metafiles", p.URL)
 
 	err := runDownload(fmt.Sprintf("Downloading playlist %s as %s", p.Title, quality), args)

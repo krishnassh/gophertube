@@ -8,6 +8,8 @@ search_limit = 30
 quality = "720p"
 # Path to save downloaded videos (e.g. /home/user/Videos/GopherTube)
 downloads_path = "/home/$USER/Videos/GopherTube" 
+# Optional yt-dlp filename template without extension
+# download_name = "%(uploader)s-%(upload_date)s-%(title)s"
 # Default theme: Slate, Tokyo Night, Catppuccin Mocha, Gruvbox, Nord, Dracula,
 # Rose Pine or Everforest
 theme = "Slate"
