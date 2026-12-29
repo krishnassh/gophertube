@@ -167,7 +167,7 @@ Start the app with `gophertube`. Pick Search YouTube, Search Playlists, Search D
 
 Search, choose a video, pick a quality, and the playback screen opens with mpv. The playback screen shows the description while you watch and the channel's picture while you listen (needs chafa). Sound bars appear once the video has launched, if cava is installed. Menus and lists also take the mouse: click a row to pick it, scroll with the wheel. Every setting in the config file can be changed from Settings the same way.
 
-While a playlist plays, `<` and `>` skip between videos. In the downloads menu, picking a video from a playlist folder plays on from there.
+Choose Watch shuffled or Listen shuffled in the playlist menu to play videos in random order. While a playlist plays, `<` and `>` skip between videos. In the downloads menu, picking a video from a playlist folder plays on from there.
 
 ### Keyboard Shortcuts
 

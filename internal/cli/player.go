@@ -304,7 +304,7 @@ func (a *app) watch(v types.Video, next ...string) error {
 	return playMpv(np, append(append(args, v.URL), next...)...)
 }
 
-func (a *app) listen(v types.Video) error {
+func (a *app) listen(v types.Video, next ...string) error {
 	np := nowPlayingFor("Playing audio", v)
 	// The channel's picture; playlists don't list one, so use the thumbnail.
 	np.Audio = true
@@ -314,7 +314,7 @@ func (a *app) listen(v types.Video) error {
 		defer cleanup()
 		args = append(args, "--script="+script)
 	}
-	return playMpv(np, append(args, v.URL)...)
+	return playMpv(np, append(append(args, v.URL), next...)...)
 }
 
 // When mpv runs gophertube in place of yt-dlp, ytdlEnv holds the real

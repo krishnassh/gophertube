@@ -3,8 +3,10 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/krishnassh/gophertube/internal/services"
@@ -39,7 +41,7 @@ func loadPlaylist(p types.Video) (videos []types.Video, err error) {
 // playlistActions asks what to do with the playlist p and does it.
 func (a *app) playlistActions(p types.Video) error {
 	for {
-		action, err := pick("Playlist", []string{"Watch all", "Listen all", "Browse videos", "Download all"}, "")
+		action, err := pick("Playlist", []string{"Watch all", "Listen all", "Watch shuffled", "Listen shuffled", "Browse videos", "Download all"}, "")
 		if err != nil {
 			return err
 		}
@@ -48,6 +50,23 @@ func (a *app) playlistActions(p types.Video) error {
 			return a.watch(p)
 		case "Listen all":
 			return a.listen(p)
+		case "Watch shuffled", "Listen shuffled":
+			videos, err := loadPlaylist(p)
+			if err != nil {
+				return err
+			}
+			videos = shuffledVideos(videos)
+			if len(videos) == 0 {
+				return errors.New("this playlist has no playable videos")
+			}
+			next := make([]string, 0, len(videos)-1)
+			for _, video := range videos[1:] {
+				next = append(next, video.URL)
+			}
+			if action == "Listen shuffled" {
+				return a.listen(videos[0], next...)
+			}
+			return a.watch(videos[0], next...)
 		case "Download all":
 			q, err := a.pickQuality()
 			if err != nil {
@@ -60,6 +79,15 @@ func (a *app) playlistActions(p types.Video) error {
 			}
 		}
 	}
+}
+
+// shuffledVideos leaves the original playlist order intact.
+func shuffledVideos(videos []types.Video) []types.Video {
+	shuffled := slices.Clone(videos)
+	rand.Shuffle(len(shuffled), func(i, j int) {
+		shuffled[i], shuffled[j] = shuffled[j], shuffled[i]
+	})
+	return shuffled
 }
 
 // browsePlaylist lists the videos of p until the user backs out.
