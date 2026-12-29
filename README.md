@@ -207,6 +207,7 @@ Create `$XDG_CONFIG_HOME/gophertube/gophertube.toml` (usually `~/.config/gophert
 search_limit = 30
 quality = "1080p"            # default: 1080p (any "<height>p", or Audio for audio only)
 downloads_path = "/home/$USER/Videos/GopherTube"  # where to save downloads
+# download_name = "%(uploader)s-%(upload_date)s-%(title)s"  # optional yt-dlp template, without extension
 theme = "Slate"                                   # default: Slate (Slate, Tokyo Night, Catppuccin Mocha, Gruvbox, Nord, Dracula, Rose Pine, Everforest, One Dark, Solarized Dark, Kanagawa)
 fullscreen = true                                 # default: true; set to false for windowed mpv (tiling WMs)
 country = "US"                                    # default: US; two-letter region for search results and availability (also in Settings)
@@ -220,6 +221,7 @@ vp9 = true                                        # default: true; use VP9 where
 |------------------|--------|-------------------------------------------|----------------------------------------------|
 | search_limit     | int    | 30                                        | Max results to fetch per page/load more.     |
 | quality          | string | "1080p"                                    | Preferred quality (`<height>p`) or `Audio` for audio-only. |
+| download_name    | string | empty                                     | Optional yt-dlp filename template without extension. Include `%(playlist_index)s` to number playlist entries. |
 | downloads_path   | string | "$HOME/Videos/GopherTube"                | Directory to save downloads.                 |
 | theme            | string | "Slate"                                   | Application theme (11 to choose from).       |
 | fullscreen       | bool   | true                                      | Start mpv in fullscreen for video playback. Set to `false` for tiling WMs. |

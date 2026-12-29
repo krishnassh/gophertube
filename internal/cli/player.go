@@ -426,6 +426,25 @@ func downloadArgs(dir, name, quality string) (args []string, warning string) {
 	return args, warning
 }
 
+// downloadName selects a custom yt-dlp template or the existing default.
+func downloadName(v types.Video, template string, playlist bool) string {
+	if template != "" {
+		return template
+	}
+	if playlist {
+		return "%(playlist_index)03d-%(title).150B"
+	}
+	name := sanitizeFilename(v.Title)
+	if name == "" {
+		_, name, _ = strings.Cut(v.URL, "v=")
+		name = sanitizeFilename(name)
+		if name == "" {
+			name = "video"
+		}
+	}
+	return name
+}
+
 // download saves v with yt-dlp, showing progress on its own screen.
 func (a *app) download(v types.Video, quality string) error {
 	if err := requireTools("yt-dlp"); err != nil {
@@ -435,13 +454,8 @@ func (a *app) download(v types.Video, quality string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	name := sanitizeFilename(v.Title)
-	if name == "" {
-		_, name, _ = strings.Cut(v.URL, "v=") // avoid a hidden ".ext" file
-		if name == "" {
-			name = "video"
-		}
-	}
+	name := downloadName(v, a.cmd.String(FlagDownloadName), false)
+
 	args, warning := downloadArgs(dir, name, quality)
 
 	if err := runDownload(fmt.Sprintf("Downloading %s as %s", v.Title, quality), append(args, v.URL)); err != nil {
